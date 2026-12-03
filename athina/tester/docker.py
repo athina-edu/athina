@@ -27,6 +27,15 @@ def _run_local_test(configuration, logger):
     return local_proc.communicate()
 
 
+def _image_exists(tag):
+    """True if the image is present locally. Errs on the side of True if docker is unavailable."""
+    try:
+        return subprocess.run(["docker", "image", "inspect", tag], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=30).returncode == 0
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return True
+
+
 def docker_build(configuration, logger):
     repo_commit = get_repo_commit(configuration.config_dir)
     # If we've already built for this assignment and commit matches, skip rebuild.
@@ -36,6 +45,11 @@ def docker_build(configuration, logger):
     repo_built = load_key_from_assignment_data(configuration.course_id,
                                                configuration.assignment_id,
                                                "repo_built")
+    image_tag = __generate_hash(configuration.config_dir)
+    if repo_built == "1" and not _image_exists(image_tag):
+        # Image was pruned/removed behind our back (docker system prune, new host...).
+        logger.logger.warning("Image %s missing locally; rebuilding despite repo_built flag." % image_tag)
+        repo_built = None
     if repo_built == "1":
         # If commit is known and matches stored, skip. If commit unknown (None) and we've built before, skip.
         if repo_commit is None or repo_commit == stored_commit:
@@ -76,6 +90,11 @@ def docker_build(configuration, logger):
 
 
 def docker_run(test_script, configuration, logger):
+    # Self-heal: if the image vanished since the last build (prune, new host), rebuild it now.
+    if not _image_exists(__generate_hash(configuration.config_dir)):
+        logger.logger.warning("Image missing at run time; rebuilding before running tests.")
+        update_key_in_assignment_data(configuration.course_id, configuration.assignment_id, "repo_built", "0")
+        docker_build(configuration, logger)
     container_name = __generate_hash("%s-%s" % (time.time(), os.getpid()))
     run_statement = ["docker", "run", "-e", "TEST=%s" % test_script,
                      "--stop-timeout", "1", "--rm",
