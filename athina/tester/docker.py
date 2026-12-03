@@ -32,7 +32,7 @@ def _image_exists(tag):
     try:
         return subprocess.run(["docker", "image", "inspect", tag], stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, timeout=30).returncode == 0
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except Exception:
         return True
 
 
