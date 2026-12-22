@@ -1,0 +1,195 @@
+"""Proves who is uploading: GitLab sign-in, matched against the course roster.
+
+1. VS Code makes a random verifier and opens ``connect`` with its SHA-256.
+2. The student reads the notice and signs in at GitLab.
+3. GitLab tells Athina which account it was; it must match one roster student.
+4. The browser hands a single-use code back to VS Code, which trades it plus the
+   verifier for an upload-only key.
+
+Binding the code to the verifier means a link sent to someone else cannot be
+used to obtain a key in their name: the code only works in the VS Code that
+started the sign-in, and it is only ever shown in the browser that finished it.
+"""
+import base64
+import hashlib
+import hmac
+import logging
+import re
+import secrets
+from datetime import timedelta
+from urllib.parse import urlencode
+
+import requests
+from django.db import transaction
+from django.http import HttpResponseRedirect
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_http_methods
+
+from athina_web.accounts.models import UserProfile
+from athina_web.assignments.models import Student
+
+from .models import ConnectCode, GitLabApp, Identity, RecorderSettings
+from .security import standalone_page
+from .services import digest
+
+log = logging.getLogger('athina_web.recorder')
+CODE_LIFETIME = timedelta(minutes=5)
+SIGN_IN_LIFETIME = 15 * 60
+_CHALLENGE = re.compile(r'[0-9a-f]{64}')
+SESSION_KEY = 'recorder_signin'
+
+
+class SignInError(Exception):
+    """A message that is safe and useful to show to the student."""
+
+
+def gitlab_for(course):
+    """(host, GitLabApp) for the course owner, or (None, None)."""
+    app = GitLabApp.objects.filter(owner_id=course.owner).first()
+    profile = UserProfile.objects.filter(user_id=course.owner).first()
+    host = re.sub(r'^https?://', '', (profile.gitlab_url if profile else '') or '').strip('/ ')
+    if app is None or not re.fullmatch(r'[A-Za-z0-9.-]+(:\d+)?', host):
+        return None, None
+    return host, app
+
+
+def _problem(request, message, status=400):
+    return render(request, 'recorder/connect_error.html',
+                  {'message': message, 'nonce': request.csp_nonce}, status=status)
+
+
+@standalone_page
+@require_http_methods(['GET', 'POST'])
+def connect(request):
+    params = request.POST if request.method == 'POST' else request.GET
+    public_id, challenge = params.get('a', ''), params.get('c', '')
+    if not re.fullmatch(r'[0-9a-fA-F-]{36}', public_id) or not _CHALLENGE.fullmatch(challenge):
+        return _problem(request, 'Open this page with the "Connect to Athina" command in VS Code.')
+    config = RecorderSettings.objects.select_related('assignment__course').filter(
+        public_id=public_id).first()
+    if config is None or not config.accepting or config.assignment.course is None:
+        return _problem(request, 'The recorder is not in use for this assignment.', 404)
+    host, app = gitlab_for(config.assignment.course)
+    if app is None:
+        return _problem(request, 'GitLab sign-in has not been set up for this course. '
+                                 'Please tell your instructor.', 503)
+
+    if request.method == 'GET' or params.get('agree') != 'yes':
+        return render(request, 'recorder/connect.html', {
+            'config': config, 'host': host, 'challenge': challenge,
+            'nonce': request.csp_nonce, 'missing': request.method == 'POST'})
+
+    verifier = secrets.token_urlsafe(48)
+    pending = {'state': secrets.token_urlsafe(32), 'verifier': verifier,
+               'challenge': challenge, 'config': config.pk,
+               'at': int(timezone.now().timestamp())}
+    request.session[SESSION_KEY] = pending
+    pkce = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=')
+    return HttpResponseRedirect('https://%s/oauth/authorize?%s' % (host, urlencode({
+        'client_id': app.client_id, 'response_type': 'code', 'scope': 'read_user',
+        'redirect_uri': _redirect_uri(request), 'state': pending['state'],
+        'code_challenge': pkce.decode(), 'code_challenge_method': 'S256'})))
+
+
+def _redirect_uri(request):
+    return request.build_absolute_uri(reverse('recorder:connect_callback'))
+
+
+@standalone_page
+@require_GET
+def connect_callback(request):
+    pending = request.session.pop(SESSION_KEY, None)
+    if (not pending or not hmac.compare_digest(pending['state'].encode(),
+                                               request.GET.get('state', '').encode())
+            or timezone.now().timestamp() - pending['at'] > SIGN_IN_LIFETIME):
+        return _problem(request, 'This sign-in has expired. Start again from VS Code.')
+    if not request.GET.get('code'):
+        return _problem(request, 'GitLab did not complete the sign-in. Start again from VS Code.')
+    config = get_object_or_404(RecorderSettings.objects.select_related('assignment__course'),
+                               pk=pending['config'])
+    course = config.assignment.course
+    if course is None or not config.accepting:
+        return _problem(request, 'The recorder is not in use for this assignment.', 404)
+    try:
+        host, app = gitlab_for(course)
+        if app is None:
+            raise SignInError('GitLab sign-in has not been set up for this course.')
+        account = fetch_account(host, app, request.GET['code'], pending['verifier'],
+                                _redirect_uri(request))
+        student = match_student(course, host, account)
+    except SignInError as error:
+        return _problem(request, str(error), 403)
+
+    code = secrets.token_urlsafe(24)
+    ConnectCode.objects.create(code_hash=digest(code), challenge=pending['challenge'],
+                               student=student, assignment=config.assignment,
+                               expires_at=timezone.now() + CODE_LIFETIME)
+    return render(request, 'recorder/connect_done.html', {
+        'code': code, 'username': account['username'], 'config': config,
+        'nonce': request.csp_nonce})
+
+
+def fetch_account(host, app, code, verifier, redirect_uri):
+    """Ask GitLab who signed in. The GitLab token is dropped straight away."""
+    base = 'https://%s' % host
+    try:
+        # allow_redirects=False: the client secret goes to this host or nowhere.
+        reply = requests.post(base + '/oauth/token', timeout=10, allow_redirects=False, data={
+            'grant_type': 'authorization_code', 'client_id': app.client_id,
+            'client_secret': app.client_secret, 'code': code,
+            'redirect_uri': redirect_uri, 'code_verifier': verifier})
+        token = reply.json().get('access_token') if reply.status_code == 200 else None
+        if not token:
+            log.warning('GitLab refused a recorder sign-in (HTTP %s)', reply.status_code)
+            raise SignInError('GitLab refused the sign-in. Start again from VS Code.')
+        reply = requests.get(base + '/api/v4/user', timeout=10, allow_redirects=False,
+                             headers={'Authorization': 'Bearer %s' % token})
+        account = reply.json() if reply.status_code == 200 else {}
+        try:
+            requests.post(base + '/oauth/revoke', timeout=5, allow_redirects=False, data={
+                'client_id': app.client_id, 'client_secret': app.client_secret, 'token': token})
+        except requests.RequestException:
+            pass  # it expires by itself within two hours
+    except (requests.RequestException, ValueError) as error:
+        raise SignInError('Could not reach GitLab. Try again in a moment.') from error
+    if (type(account.get('id')) is not int or not isinstance(account.get('username'), str)
+            or account.get('state', 'active') != 'active'):
+        raise SignInError('GitLab did not return a usable account.')
+    return account
+
+
+def match_student(course, host, account):
+    """The one roster student this GitLab account belongs to, or SignInError."""
+    username = account['username']
+    # GitLab only fills `email` with an address the account has confirmed.
+    email = (account.get('email') or '') if account.get('confirmed_at') else ''
+    rejected = SignInError(
+        'The GitLab account "%s" is not on the roster for %s. If this is the wrong account, '
+        'sign out of GitLab and try again; otherwise contact your instructor.'
+        % (username, course.name))
+    with transaction.atomic():
+        roster = Student.objects.select_for_update().filter(course=course)
+        pinned = Identity.objects.select_related('student').filter(
+            student__course=course, gitlab_host=host, gitlab_user_id=account['id']).first()
+        if pinned is not None:
+            student = pinned.student
+        else:
+            matches = list(roster.filter(gitlab_username__iexact=username)[:2])
+            if not matches and email:
+                matches = list(roster.filter(email__iexact=email)[:2])
+            if len(matches) != 1:
+                raise rejected
+            student = matches[0]
+            if Identity.objects.filter(student=student).exists():
+                # Someone else already signed in as this student.
+                log.warning('Recorder sign-in conflict for student %s', student.pk)
+                raise SignInError('A different GitLab account is already connected for this '
+                                  'student. Please contact your instructor.')
+        Identity.objects.update_or_create(student=student, defaults={
+            'gitlab_host': host, 'gitlab_user_id': account['id'],
+            'gitlab_username': username[:255],
+            'email_matches': bool(email) and email.lower() == student.email.lower(),
+            'notice_accepted_at': timezone.now(), 'connected_at': timezone.now()})
+    return student

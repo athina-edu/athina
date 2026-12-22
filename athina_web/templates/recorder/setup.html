@@ -1,0 +1,16 @@
+{% extends 'recorder/standalone.html' %}{% load static %}
+{% block body %}
+<h1>Recorder for {{ config.assignment.name }}</h1>
+<ol>
+  <li><a href="{% static extension %}" download>Download the Athina recorder extension</a>.</li>
+  <li>In VS Code, open the Extensions view, choose <strong>… → Install from VSIX</strong>, and pick
+      the file.</li>
+  <li>Open your assignment folder in VS Code.</li>
+  <li>Open the Command Palette and run <strong>Athina: Connect to Athina</strong>. If it asks for a
+      setup link, paste this one: <span class="code">{{ config.setup_url }}</span></li>
+  <li>Sign in with GitLab. The status bar then shows <strong>Athina: recording</strong>.</li>
+</ol>
+<p>Write your answers in the assignment's files, and run them from the VS Code terminal. On Windows,
+use PowerShell or Git Bash; commands typed in Command Prompt cannot be recorded.</p>
+{% include 'recorder/notice.html' %}
+{% endblock %}

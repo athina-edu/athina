@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Athina recorder{% endblock %}</title>
+<style nonce="{{ nonce }}">
+body{font:16px/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#212529}
+h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:1.5rem}
+code,.code{font-family:ui-monospace,monospace;background:#f1f3f5;padding:.1em .3em;border-radius:3px;overflow-wrap:anywhere}
+.code{display:block;padding:.6em;user-select:all}
+.button{display:inline-block;background:#0062cc;color:#fff;border:0;border-radius:4px;padding:.6em 1.1em;font:inherit;text-decoration:none;cursor:pointer}
+.error{color:#a71d2a}
+</style>
+</head>
+<body>{% block body %}{% endblock %}</body>
+</html>

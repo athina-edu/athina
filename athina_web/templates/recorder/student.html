@@ -1,0 +1,87 @@
+{% extends 'base.html' %}{% load recorder_tags static tz %}
+{% block title %}Process - {{ student.email }}{% endblock %}
+{% block head_addition %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/recorder.css' %}">
+<script src="{% static 'athinaweb/recorder.js' %}" defer></script>{% endblock %}
+{% block breadcrumbs %}{% include 'recorder/crumbs.html' with here=student.email %}{% endblock %}
+{% block content %}
+<div class="mt-2">
+<div class="d-flex flex-wrap align-items-center mb-2">
+  <h4 class="mb-0 mr-3">{{ student.email }}</h4>
+  <a class="btn btn-secondary btn-sm mr-2" href="{% url 'recorder:export' assignment_id=assignment.pk student_id=student.pk %}">Export evidence</a>
+  {% if hold %}<span class="badge badge-dark p-2">On hold: {{ hold.reason }}</span>{% endif %}
+</div>
+<p class="small">
+  {% if identity %}Signed in to GitLab as <strong>{{ identity.gitlab_username }}</strong> on {{ identity.connected_at|date:"Y-m-d H:i" }}.
+  {% if not identity.email_matches %}<span class="text-muted">GitLab did not confirm the roster email address for this account.</span>{% endif %}
+  {% else %}Not connected.{% endif %}
+  AI statement: <strong>{{ statement.get_choice_display|default:"none given" }}</strong> ({{ config.get_ai_policy_display }}).
+</p>
+
+<h5>Flags</h5>
+<p class="small text-muted">Confidence is how sure Athina is that the event happened, not how likely cheating is.</p>
+<table class="table table-sm"><tbody>
+{% for flag in data.flags %}
+<tr><td><span class="badge rec-{{ flag.confidence }}">{{ flag.confidence }}</span></td>
+  <td class="text-nowrap">{{ flag.t|ms_datetime|date:"M j, H:i:s" }}</td>
+  <td>{{ flag.text }}{% if flag.file %} <code>{{ flag.file }}</code>{% endif %}</td>
+  <td>{% if flag.session and flag.seq is not None %}<button type="button" class="btn btn-outline-primary btn-sm rec-jump" data-session="{{ flag.session }}" data-seq="{{ flag.seq }}">Show</button>{% endif %}</td></tr>
+{% empty %}<tr><td>{% if data.coverage == 'none' %}Nothing has been recorded for this student.{% else %}No flags.{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+
+{% if data.gaps %}<h5>Gaps in the recording</h5>
+<ul class="small">{% for gap in data.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+
+{% if data.sessions %}
+<h5>Replay</h5>
+{% get_current_timezone as zone %}<div id="rec-replay" data-zone="{{ zone }}" data-events="{% url 'recorder:events' assignment_id=assignment.pk student_id=student.pk session_uuid='00000000-0000-0000-0000-000000000000' %}">
+  <div class="form-inline mb-2">
+    <label class="mr-2" for="rec-session">Session</label>
+    <select id="rec-session" class="form-control form-control-sm mr-2">
+      {% for s in data.sessions %}<option value="{{ s.uuid }}">{{ s.start|ms_datetime|date:"M j, H:i" }} · {{ s.active_ms|duration }} · {{ s.events }} events</option>{% endfor %}
+    </select>
+    <button type="button" id="rec-play" class="btn btn-primary btn-sm mr-2">Play</button>
+    <label class="mr-2" for="rec-speed">Speed</label>
+    <select id="rec-speed" class="form-control form-control-sm mr-2"><option value="1">1×</option><option value="5" selected>5×</option><option value="20">20×</option><option value="100">100×</option></select>
+    <label class="mr-2" for="rec-file">File</label>
+    <select id="rec-file" class="form-control form-control-sm mr-2"></select>
+    <span id="rec-time" class="text-muted small"></span>
+  </div>
+  <canvas id="rec-timeline" height="56" aria-label="Session timeline"></canvas>
+  <input type="range" id="rec-pos" class="w-100" min="0" max="0" value="0" aria-label="Position in session">
+  <p class="small mb-1">
+    <span class="rec-key rec-k-type"></span>typing <span class="rec-key rec-k-paste"></span>paste
+    <span class="rec-key rec-k-auto"></span>inserted in one step <span class="rec-key rec-k-disk"></span>changed outside the editor
+    <span class="rec-key rec-k-cmd"></span>terminal or run <span class="rec-key rec-k-away"></span>VS Code not focused</p>
+  <div class="row"><div class="col-lg-7"><pre id="rec-code" class="rec-pane"></pre></div>
+  <div class="col-lg-5"><pre id="rec-log" class="rec-pane"></pre></div></div>
+</div>
+{% endif %}
+
+<h5>Compared with this student's other work</h5>
+<table class="table table-sm small"><thead><tr><th>Assignment</th><th>Active</th><th>Characters typed</th><th>Deleted / typed</th><th>Median time between keys</th><th>Flags</th></tr></thead><tbody>
+{% for row in history %}<tr{% if row.current %} class="font-weight-bold"{% endif %}><td>{{ row.name }}</td><td>{{ row.data.active_ms|duration }}</td><td>{{ row.data.typed }}</td>
+<td>{{ row.data.delete_ratio|default_if_none:"—" }}</td><td>{% if row.data.key_interval_ms %}{{ row.data.key_interval_ms }} ms{% else %}—{% endif %}</td>
+<td>{{ row.data.counts.high }} high, {{ row.data.counts.medium }} medium, {{ row.data.counts.low }} low</td></tr>{% endfor %}
+</tbody></table>
+
+<h5>Pushes received by Athina</h5>
+<p class="small">{% for push in pushes %}{{ push.received_at|date:"M j, H:i" }}{% if push.commit %} (<code>{{ push.commit|slice:":8" }}</code>){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}None while the recorder was on.{% endfor %}</p>
+
+{% if data.extensions %}<h5>VS Code extensions</h5>
+<p class="small">{% if data.ai_extensions %}<strong>AI-related and active:</strong> {{ data.ai_extensions|join:", " }}. {% endif %}All: {{ data.extensions|join:", " }}</p>{% endif %}
+
+{% if can_manage %}
+<h5>Manage</h5>
+<div class="d-flex flex-wrap">
+<form method="post" action="{% url 'recorder:hold' assignment_id=assignment.pk student_id=student.pk %}" class="form-inline mr-4 mb-2">{% csrf_token %}
+  {% if hold %}<input type="hidden" name="action" value="release"><button class="btn btn-dark btn-sm">Release hold</button>
+  {% else %}<input type="hidden" name="action" value="hold"><input class="form-control form-control-sm mr-2" name="reason" maxlength="300" required placeholder="Reason, e.g. open case" aria-label="Reason for the hold"><button class="btn btn-dark btn-sm">Hold (do not delete)</button>{% endif %}
+</form>
+<form method="post" action="{% url 'recorder:disconnect' assignment_id=assignment.pk student_id=student.pk %}" class="mr-4 mb-2">{% csrf_token %}
+  <button class="btn btn-outline-secondary btn-sm">Disconnect GitLab account</button></form>
+<form method="post" action="{% url 'recorder:delete' assignment_id=assignment.pk student_id=student.pk %}" class="form-inline mb-2">{% csrf_token %}
+  <label class="mr-2 small"><input type="checkbox" name="confirm" value="yes" class="mr-1">I have checked the retention rules</label>
+  <button class="btn btn-danger btn-sm">Delete recording</button></form>
+</div>{% endif %}
+</div>
+{% endblock %}

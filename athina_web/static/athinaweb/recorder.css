@@ -1,0 +1,6 @@
+.rec-high{background:#a71d2a;color:#fff}.rec-medium{background:#e0a800;color:#212529}.rec-low{background:#6c757d;color:#fff}
+.rec-pane{height:26rem;overflow:auto;border:1px solid #dee2e6;border-radius:4px;padding:.6rem;font-size:.8rem;background:#fafafa;white-space:pre-wrap;overflow-wrap:anywhere}
+#rec-timeline{width:100%;height:56px;display:block;border:1px solid #dee2e6;border-radius:4px;cursor:pointer}
+.rec-mark{background:#ffe08a}
+.rec-key{display:inline-block;width:.8em;height:.8em;margin:0 .3em 0 .8em;border-radius:2px}
+.rec-k-type{background:#2b8a3e}.rec-k-paste{background:#c92a2a}.rec-k-auto{background:#e67700}.rec-k-disk{background:#862e9c}.rec-k-cmd{background:#1864ab}.rec-k-away{background:#dee2e6}

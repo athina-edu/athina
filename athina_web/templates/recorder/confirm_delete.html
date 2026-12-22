@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Recordings would be deleted{% endblock %}
+{% block content %}
+<div class="mt-3">
+<h4>Deleting “{{ what }}” would delete coding recordings</h4>
+{% if holds %}
+<div class="alert alert-danger">{{ holds }} recording{{ holds|pluralize }} on hold for an open case. Release the hold first. Nothing was deleted.</div>
+<a class="btn btn-secondary" href="{{ cancel_url }}">Back</a>
+{% else %}
+<div class="alert alert-warning">{{ early }} recording{{ early|pluralize }} {{ early|pluralize:"has,have" }} not reached the end of the retention period.</div>
+<form method="post">{% csrf_token %}<input type="hidden" name="confirm" value="yes">
+<button class="btn btn-danger">Delete anyway</button> <a class="btn btn-secondary" href="{{ cancel_url }}">Cancel</a></form>
+{% endif %}
+</div>
+{% endblock %}

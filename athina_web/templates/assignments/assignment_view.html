@@ -33,6 +33,7 @@
     {% if assignment.course %}
     <a class="btn btn-primary" href="{% url 'assignments:assignment_students' assignment_id=assignment.pk %}">Repositories</a>
     <a class="btn btn-primary" href="{% url 'assignments:assignment_groups' assignment_id=assignment.pk %}">Groups</a>
+    <a class="btn btn-primary" href="{% url 'recorder:panel' assignment_id=assignment.pk %}">Process (beta)</a>
     {% endif %}
     {% if can_manage %}
     <a class="btn btn-warning" href="{% url 'assignments:assignment_edit' assignment_id=assignment.pk %}">Edit Assignment</a>

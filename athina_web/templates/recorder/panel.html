@@ -1,0 +1,48 @@
+{% extends 'base.html' %}{% load recorder_tags static %}
+{% block title %}Process - {{ assignment.name }}{% endblock %}
+{% block head_addition %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/recorder.css' %}">{% endblock %}
+{% block breadcrumbs %}{% include 'recorder/crumbs.html' %}{% endblock %}
+{% block content %}
+<div class="mt-2">
+<div class="d-flex align-items-center mb-2">
+  <h4 class="mb-0 mr-3">Coding process <span class="badge badge-secondary">beta</span></h4>
+  {% if can_manage %}<a class="btn btn-warning btn-sm" href="{% url 'recorder:settings' assignment_id=assignment.pk %}">Recorder settings</a>{% endif %}
+</div>
+{% if not config %}
+  <p>The recorder has never been switched on for this assignment.</p>
+{% else %}
+  <p>
+    {% if config.accepting %}<span class="badge badge-success">Recording on</span>{% else %}<span class="badge badge-secondary">Recording off</span>{% endif %}
+    <span class="badge badge-light border">{{ config.get_ai_policy_display }}</span>
+    <span class="badge badge-light border">Logs deleted after {{ config.delete_on|date:"Y-m-d" }}</span>
+  </p>
+  <p class="small text-muted mb-2">Confidence is how sure Athina is that the event happened, not how likely
+  cheating is. Thresholds are untested guesses during the beta. Use flags to decide whom to talk to.</p>
+  <div class="table-responsive">
+  <table class="table table-sm table-hover">
+    <thead><tr><th>Student</th><th>Recording</th><th>High</th><th>Medium</th><th>Low</th><th>What was seen</th>
+      <th>Active</th><th>Sessions</th><th title="Pushes Athina received">Pushes</th><th>AI statement</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+    <tr>
+      <td><a href="{% url 'recorder:student' assignment_id=assignment.pk student_id=row.student.pk %}">{{ row.student.email }}</a>
+        {% if row.hold %}<span class="badge badge-dark">on hold</span>{% endif %}</td>
+      {% if row.data %}
+      <td>{% if row.data.coverage == 'good' %}<span class="badge badge-success">complete</span>
+        {% elif row.data.coverage == 'gaps' %}<span class="badge badge-warning" title="{{ row.data.gaps|join:'; ' }}">gaps</span>
+        {% elif row.identity %}<span class="badge badge-secondary">connected, no data</span>
+        {% else %}<span class="badge badge-secondary">not enough data</span>{% endif %}</td>
+      <td>{% if row.data.counts.high %}<span class="badge rec-high">{{ row.data.counts.high }}</span>{% endif %}</td>
+      <td>{% if row.data.counts.medium %}<span class="badge rec-medium">{{ row.data.counts.medium }}</span>{% endif %}</td>
+      <td>{% if row.data.counts.low %}<span class="badge rec-low">{{ row.data.counts.low }}</span>{% endif %}</td>
+      <td class="small">{% for flag in row.data.flags|slice:":3" %}<div>{{ flag.text }}{% if flag.file %} <code>{{ flag.file }}</code>{% endif %}</div>{% empty %}{% if row.data.coverage != 'none' %}<span class="text-muted">No flags</span>{% endif %}{% endfor %}</td>
+      <td>{{ row.data.active_ms|duration }}</td><td>{{ row.data.sessions|length }}</td>
+      {% else %}<td colspan="7" class="text-danger">This recording could not be analysed; see the server log.</td>{% endif %}
+      <td>{{ row.pushes }}</td><td>{{ row.statement|default:"—" }}</td>
+    </tr>
+    {% empty %}<tr><td colspan="10">No students in this course.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+{% endif %}
+</div>
+{% endblock %}

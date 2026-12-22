@@ -1,0 +1,29 @@
+{
+  "name": "athina-recorder",
+  "displayName": "Athina Recorder",
+  "description": "Records how your code is written in one assignment folder, and sends it to your course's Athina server.",
+  "version": "0.1.0",
+  "publisher": "athina-edu",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/athina-edu/athina.git" },
+  "engines": { "vscode": "^1.97.0" },
+  "categories": ["Education"],
+  "main": "./extension.js",
+  "extensionKind": ["workspace"],
+  "activationEvents": ["workspaceContains:.athina/recorder.json", "onUri"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "Recording only starts in a folder you trust." },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      { "command": "athina.connect", "title": "Connect to Athina", "category": "Athina" },
+      { "command": "athina.menu", "title": "Recorder menu", "category": "Athina" },
+      { "command": "athina.aiStatement", "title": "State how I used AI", "category": "Athina" }
+    ]
+  },
+  "scripts": {
+    "test": "node --test test/core.test.js",
+    "package": "npx --yes @vscode/vsce package --out ../athina_web/static/athinaweb/athina-recorder.vsix"
+  }
+}

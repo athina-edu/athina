@@ -1,0 +1,13 @@
+{% extends 'recorder/standalone.html' %}
+{% block body %}
+<h1>Connect VS Code to {{ config.assignment.name }}</h1>
+{% include 'recorder/notice.html' %}
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="a" value="{{ config.public_id }}">
+  <input type="hidden" name="c" value="{{ challenge }}">
+  {% if missing %}<p class="error">Tick the box to continue.</p>{% endif %}
+  <p><label><input type="checkbox" name="agree" value="yes"> I have read what is recorded.</label></p>
+  <button class="button">Sign in with {{ host }}</button>
+</form>
+{% endblock %}

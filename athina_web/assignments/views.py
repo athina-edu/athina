@@ -1033,11 +1033,21 @@ def connect_to_db():
                            db="athina")
 
 
+def _recorder_guard(request, what, cancel, **scope):
+    """Stop a delete that would destroy coding recordings too early, or on hold."""
+    from athina_web.recorder.views import deletion_guard
+    return deletion_guard(request, what, reverse(cancel), **scope)
+
+
 @login_required
 def assignment_delete(request, assignment_id):
     assignment = get_object_or_404(Assignment, pk=assignment_id)
     if assignment.owner != request.user.id and not request.user.is_superuser:
         raise Http404
+    blocked = _recorder_guard(request, assignment.name, 'assignments:assignments',
+                              assignments=[assignment])
+    if blocked is not None:
+        return blocked
     try:
         shutil.rmtree("%s/%s" % (settings.BASE_DIR, assignment.absolute_path))
     except FileNotFoundError:  # this error wont affect functionality
@@ -1156,6 +1166,8 @@ def push_event(request):
         conn.close()
 
         if rows:
+            from athina_web.recorder.services import record_push
+            record_push(student_git_url, json_body.get('checkout_sha'))
             # Group assignments share a repository, so this is normally one
             # (course, assignment) pair with one or more students.
             by_assignment = {}
@@ -1222,6 +1234,13 @@ class APIView(generics.ListAPIView):
     queryset = Assignment.objects.filter(active=True)
     serializer_class = AssignmentListSerializer
     http_method_names = ['get', 'head', 'options']
+
+    def get(self, request, *args, **kwargs):
+        # The daemon polls this every minute, which makes it a dependable clock
+        # for the once-a-day retention purge (a no-op the rest of the day).
+        from athina_web.recorder.services import purge_if_due
+        purge_if_due()
+        return super().get(request, *args, **kwargs)
 
 
 # =========================================================================
@@ -1323,6 +1342,11 @@ def course_delete(request, course_id):
                 raise Http404
         except UserProfile.DoesNotExist:
             raise Http404
+    # Deleting the course deletes its students, and with them their recordings.
+    blocked = _recorder_guard(request, course.name, 'assignments:course_list',
+                              assignments=list(course.assignments.all()))
+    if blocked is not None:
+        return blocked
     # Unassign assignments (don't delete them)
     course.assignments.update(course=None)
     course.delete()
@@ -2143,6 +2167,9 @@ def student_delete(request, course_id, student_id):
     if not _user_can_manage_students(request.user, course):
         raise Http404
     student = get_object_or_404(Student, pk=student_id, course=course)
+    blocked = _recorder_guard(request, student.email, 'assignments:course_list', student=student)
+    if blocked is not None:
+        return blocked
     student.delete()
     return redirect('assignments:student_list', course_id=course.pk)
 
@@ -3162,6 +3189,18 @@ def _build_readme(assignment):
             "Check the assignment in Canvas after each submission to see your results.",
         ]
 
+    recorder = getattr(assignment, 'recorder', None)
+    recorder_lines = []
+    if recorder is not None and recorder.enabled and recorder.origin:
+        recorder_lines = [
+            "",
+            "## Coding-process recorder",
+            "",
+            "This assignment uses a VS Code extension that records how your code is written",
+            "in this folder. Read what is recorded, and set it up, before you start:",
+            recorder.setup_url,
+        ]
+
     return "\n".join([
         "# %s" % (assignment.name if assignment is not None else "Assignment"),
         "",
@@ -3172,6 +3211,7 @@ def _build_readme(assignment):
         "Feedback may be generated with the help of an automated grading system, which",
         "can include AI-assisted analysis of your code and test results. A human",
         "instructor always reviews final grades.",
+    ] + recorder_lines + [
         "",
         "---",
         "",
@@ -3190,6 +3230,15 @@ def _build_readme(assignment):
         "own documentation. The note above is provided for reference.",
         "",
     ])
+
+
+def _recorder_seed(assignment):
+    """Commit action that points VS Code at the recorder, when it is in use."""
+    config = getattr(assignment, 'recorder', None)
+    if config is None or not config.enabled or not config.origin:
+        return []
+    return [{"action": "create", "file_path": ".athina/recorder.json",
+             "content": json.dumps({"setup": config.setup_url}, indent=2) + "\n"}]
 
 
 def _seed_repo_readme(gitlab_url, token, project_id, assignment):
@@ -3214,7 +3263,7 @@ def _seed_repo_readme(gitlab_url, token, project_id, assignment):
                     "action": "create",
                     "file_path": "README.md",
                     "content": content,
-                }],
+                }] + _recorder_seed(assignment),
             },
             timeout=10,
         )

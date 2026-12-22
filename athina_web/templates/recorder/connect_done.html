@@ -1,0 +1,9 @@
+{% extends 'recorder/standalone.html' %}
+{% block body %}
+<h1>Signed in as {{ username }}</h1>
+<p>One step left:</p>
+<p><a class="button" href="vscode://athina-edu.athina-recorder/connect?code={{ code|urlencode }}">Return to VS Code</a></p>
+<p>If nothing happens, paste this code into the box waiting in VS Code. It works once, for five
+minutes. Do not send it to anyone.</p>
+<span class="code">{{ code }}</span>
+{% endblock %}

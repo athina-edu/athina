@@ -25,5 +25,6 @@ urlpatterns = [
     path('accounts/', include(('athina_web.accounts.urls', 'accounts'), namespace='accounts')),
     path('accounts/', include('django_registration.backends.one_step.urls')),
     path('accounts/', include('django.contrib.auth.urls')),
+    path('recorder/', include(('athina_web.recorder.urls', 'recorder'), namespace='recorder')),
     path('filemanager/', include(('athina_web.filemanager.urls', 'filemanager'), namespace='filemanager')),
 ]
