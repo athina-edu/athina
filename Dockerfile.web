@@ -17,4 +17,4 @@ RUN if [ -f athina_web/settings_secret.py ]; then python manage.py exams_fetch_m
 
 EXPOSE 8001
 
-CMD ["gunicorn", "--bind", ":8001", "--workers", "4", "--threads", "4", "athina_web.wsgi:application"]
+CMD ["gunicorn", "--bind", ":8001", "--workers", "1", "--threads", "16", "athina_web.wsgi:application"]

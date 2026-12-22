@@ -51,8 +51,9 @@ python manage.py migrate
 
 `Dockerfile.web` does the first two. Before real students use it:
 
-- **Workers**: run gunicorn with several, e.g. `--workers 4 --threads 4`. With its default of one, a
-  single slow request holds up everybody's exam.
+- **Threads**: run gunicorn with one worker and several threads, `--workers 1 --threads 16`. With its
+  default of one thread, a single slow request holds up everybody's exam. Do not raise the number of
+  workers: progress of imports and provisioning is kept in the memory of one process.
 - **Cloudflare Access** (or similar) must let students reach `/exams/take/*`,
   `/recorder/connect/callback/` and `/static/athinaweb/exams/*`. These check access themselves.
 - **HTTPS** is required: browsers refuse camera and screen sharing without it.
