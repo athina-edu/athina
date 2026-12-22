@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
+{% block title %}Adjust - {{ student.email }}{% endblock %}
+{% block breadcrumbs %}{% include 'exams/crumbs.html' with here='Adjust for one student' %}{% endblock %}
+{% block content %}
+<div class="mt-2 col-lg-7 p-0"><h4>Adjust for {{ student.email }}</h4>
+<p class="small text-muted">Do not write down the reason anywhere here. Teaching assistants only see that something is adjusted. Extra time is added to the time limit and to the closing time.</p>
+<form method="post">{% csrf_token %}
+{% for field in form %}{% include 'exams/field.html' %}{% if field.name == 'closes_at' %}<h5 class="mt-4">Monitoring for this student</h5><p class="small text-muted">Changes apply from the next attempt.</p>{% endif %}{% endfor %}
+<button class="btn btn-primary">Save</button> <a class="btn btn-secondary" href="{% url 'exams:detail' exam_id=exam.pk %}">Cancel</a></form></div>
+{% endblock %}

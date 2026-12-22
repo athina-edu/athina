@@ -1034,7 +1034,7 @@ def connect_to_db():
 
 
 def _recorder_guard(request, what, cancel, **scope):
-    """Stop a delete that would destroy coding recordings too early, or on hold."""
+    """Stop a delete that would destroy recordings or exam records too early, or on hold."""
     from athina_web.recorder.views import deletion_guard
     return deletion_guard(request, what, reverse(cancel), **scope)
 
@@ -1323,6 +1323,7 @@ def course_detail(request, course_id):
     return render(request, 'assignments/course_detail.html', {
         "course": course,
         "assignments": assignments_list,
+        "exams": course.exams.all(),
         "students": students,
         "has_canvas": has_canvas,
         # can_manage gates course/assignment actions; can_manage_students gates
@@ -1344,7 +1345,7 @@ def course_delete(request, course_id):
             raise Http404
     # Deleting the course deletes its students, and with them their recordings.
     blocked = _recorder_guard(request, course.name, 'assignments:course_list',
-                              assignments=list(course.assignments.all()))
+                              assignments=list(course.assignments.all()), course=course)
     if blocked is not None:
         return blocked
     # Unassign assignments (don't delete them)

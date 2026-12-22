@@ -1,0 +1,7 @@
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
+        <li class="breadcrumb-item"><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></li>
+        {% if exam.pk and here %}<li class="breadcrumb-item"><a href="{% url 'exams:detail' exam_id=exam.pk %}">{{ exam.name }}</a></li>{% elif exam.pk %}<li class="breadcrumb-item active">{{ exam.name }}</li>{% endif %}
+        {% if here %}<li class="breadcrumb-item active">{{ here }}</li>{% endif %}
+    </ol>
+</nav>

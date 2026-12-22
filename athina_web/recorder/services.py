@@ -214,6 +214,8 @@ def purge_if_due():
                 pk=1, last_run__lt=today).update(last_run=today):
             return  # another worker got there first
         purge(today)
+        from athina_web.exams.services import purge as purge_exams
+        purge_exams(today)
     except Exception:
         log.exception('Retention purge failed')
 

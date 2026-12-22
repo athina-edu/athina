@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
+{% block title %}{% if new %}New quiz or exam{% else %}Settings - {{ exam.name }}{% endif %}{% endblock %}
+{% block breadcrumbs %}{% if new %}{% include 'exams/crumbs.html' with here='New quiz or exam' %}{% else %}{% include 'exams/crumbs.html' with here='Settings' %}{% endif %}{% endblock %}
+{% block content %}
+<div class="mt-2">
+<h4>{% if new %}New quiz or exam{% else %}Settings{% endif %}</h4>
+<form method="post">{% csrf_token %}
+{% for e in form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
+<div class="row">
+<div class="col-lg-6">
+{% for field in form.plain_fields %}{% include 'exams/field.html' %}{% endfor %}
+</div>
+<div class="col-lg-6">
+<h5>Monitoring</h5>
+<p class="small text-muted">All optional. Students see what is on and agree before starting. None of this can prevent cheating:
+it leaves evidence for a person to review, and it cannot see phones or a second computer. You can change each one for a single student.</p>
+{% for field in form.switch_fields %}
+<div class="form-check mb-2">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.locked %} <span class="badge badge-secondary">not activated on this site</span>{% endif %}</label>
+<small class="form-text text-muted mt-0">{{ field.help_text }}</small></div>
+{% endfor %}
+{% if admin %}<p class="small"><a href="{% url 'exams:site' %}">Activate face-analysis features for this site</a></p>
+{% else %}<p class="small text-muted">An administrator activates face-analysis features for the site.</p>{% endif %}
+</div></div>
+<button class="btn btn-primary">Save</button>
+<a class="btn btn-secondary" href="{% if new %}{% url 'assignments:course_detail' course_id=course.pk %}{% else %}{% url 'exams:detail' exam_id=exam.pk %}{% endif %}">Cancel</a>
+</form></div>
+{% endblock %}

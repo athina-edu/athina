@@ -1,0 +1,5 @@
+<div class="form-group{% if field.field.widget.input_type == 'checkbox' %} form-check{% endif %}">
+{% if field.field.widget.input_type == 'checkbox' %}{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+{% else %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endif %}
+{% if field.help_text %}<small class="form-text text-muted">{{ field.help_text }}</small>{% endif %}
+{% for e in field.errors %}<small class="text-danger d-block">{{ e }}</small>{% endfor %}</div>

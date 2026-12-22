@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'athina_web.accounts',
     'athina_web.filemanager',
     'athina_web.recorder',
+    'athina_web.exams',
     'rest_framework',
 ]
 

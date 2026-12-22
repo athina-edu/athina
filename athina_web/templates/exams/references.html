@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
+{% block title %}Reference photos - {{ exam.name }}{% endblock %}
+{% block breadcrumbs %}{% include 'exams/crumbs.html' with here='Reference photos' %}{% endblock %}
+{% block content %}
+<div class="mt-2"><h4>Reference photos</h4>
+<p>Shared by all quizzes and exams in {{ course.name }}. Without one, compare a student's snapshots with each other, or ask the student to hold up an ID at the start.</p>
+{% if can_manage %}<form method="post" enctype="multipart/form-data" class="mb-4">{% csrf_token %}
+<div class="form-group"><label for="photos">Photos, named after the student's email or username (for example <code>smithj.jpg</code>)</label>
+<input class="form-control-file" id="photos" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></div>
+<div class="form-group"><label for="student">Or one photo for this student, whatever its name</label>
+<select class="form-control" id="student" name="student"><option value="">Use the file names</option>{% for s in students %}<option value="{{ s.pk }}">{{ s.email }}</option>{% endfor %}</select></div>
+<button class="btn btn-primary">Upload</button></form>{% endif %}
+<div class="d-flex flex-wrap">{% for s in students %}<div class="card m-1" style="width:11rem">
+{% if s.exam_reference %}<img class="card-img-top" loading="lazy" src="{% url 'exams:reference_picture' exam_id=exam.pk student_id=s.pk %}" alt="Reference photo of {{ s.email }}">{% endif %}
+<div class="card-body p-2 small">{{ s.email }}{% if not s.exam_reference %}<br><span class="text-muted">no photo</span>{% elif can_manage %}<form method="post">{% csrf_token %}<button class="btn btn-sm btn-outline-danger mt-1" name="remove" value="{{ s.pk }}">Remove</button></form>{% endif %}</div></div>{% endfor %}</div>
+</div>
+{% endblock %}

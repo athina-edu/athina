@@ -1,0 +1,26 @@
+.sev-high{background:#a71d2a;color:#fff}.sev-medium{background:#b35c00;color:#fff}.sev-low{background:#5a6268;color:#fff}
+.shots{display:flex;flex-wrap:wrap;gap:.6rem}
+.shots figure{width:11rem;margin:0;font-size:.8rem}.shots figure.wide{width:18rem}
+.shots img{width:100%;border:1px solid #adb5bd}.shots .ref img{border:3px solid #0056b3}
+.strip{position:relative;height:26px;background:#e9ecef;border-radius:3px;margin-bottom:.6rem}
+.strip a{position:absolute;top:2px;width:5px;height:22px;border-radius:2px}
+video.clip,img.clip{width:15rem;background:#000;display:block}
+tr:target{background:#fff4e5}
+#pointer{border:1px solid #adb5bd;max-width:100%;display:block}
+#pointer-time{width:640px;max-width:80%}
+/* Darker than Bootstrap 4's defaults, which miss the 4.5:1 contrast of WCAG AA. */
+a{color:#0056b3}a.btn{color:#fff}code{color:#b0195f}
+.btn-primary{background:#0056b3;border-color:#0056b3}
+.btn-success{background:#146c2e;border-color:#146c2e}
+.btn-info,.badge-info{background:#0b6674;border-color:#0b6674}
+.btn-danger{background:#b02a37;border-color:#b02a37}
+.btn-secondary,.badge-secondary{background:#5a6268;border-color:#5a6268}
+.btn-warning,a.btn-warning{color:#212529}
+.btn-outline-primary{color:#0056b3;border-color:#0056b3}
+.btn-outline-success{color:#146c2e;border-color:#146c2e}
+.btn-outline-info{color:#0b6674;border-color:#0b6674}
+.btn-outline-danger{color:#a71d2a;border-color:#a71d2a}
+.btn-outline-secondary,a.btn-outline-secondary{color:#495057;border-color:#5a6268}
+a.btn-outline-primary{color:#0056b3}
+[class*=btn-outline-]:hover{color:#fff}
+.text-muted,.breadcrumb-item.active{color:#565e64!important}.text-success{color:#146c2e!important}.text-danger{color:#a71d2a!important}

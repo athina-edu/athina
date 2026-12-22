@@ -233,3 +233,17 @@ first move. Follow this process:
 
 In short: understand the failure, fix it for real, and treat any exception as a
 decision that must survive adversarial scrutiny.
+
+## Quizzes and exams (`athina_web/exams/`)
+
+Optional monitored quizzes and exams; user guide in `docs/exams.md`.
+
+- Separate from `Assignment`: no git repository and no grading daemon involved.
+- `switches.py` is the single list of monitoring features and event kinds. `services.py` has the
+  rules (time, scoring, retention). `student_views.py` is everything under `/exams/take/`;
+  `staff_views.py` is for instructors and TAs.
+- Browser code is in `static/athinaweb/exams/`; `face-logic.js` holds the thresholds.
+- Face features stay off until an administrator activates them at `/exams/site/`, and need
+  `python manage.py exams_fetch_models`.
+- Student pages must load nothing from other sites. Do not set `Referrer-Policy: no-referrer` on
+  pages with forms: browsers then send `Origin: null` and Django answers 403.

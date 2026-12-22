@@ -1,0 +1,78 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ exam.name }}</title>
+<link rel="stylesheet" href="{% static 'athinaweb/exams/exam.css' %}">
+{{ config|json_script:"config" }}
+<script type="module" src="{% static 'athinaweb/exams/exam.js' %}"></script>
+</head>
+<body>
+<header id="bar" hidden>
+  <strong>{{ exam.name }}</strong>
+  <span id="saved" role="status"></span>
+  <span id="timer" aria-label="Time left"></span>
+</header>
+<div id="live" class="sr" role="status" aria-live="assertive"></div>
+<main>
+<noscript><p class="error">This exam needs JavaScript.</p></noscript>
+
+<section id="lobby">
+  <h1>{{ exam.name }}</h1>
+  <p>{{ exam.course.name }}{% if visitor.preview %} · <strong>Preview: nothing here counts</strong>{% else %} · signed in as {{ visitor.student.email }}{% endif %}</p>
+  {% if exam.instructions %}<p class="pre">{{ exam.instructions }}</p>{% endif %}
+  <ul>
+    <li>Time limit: {{ minutes }} minutes. The clock keeps running if you close the page or lose the connection.</li>
+    <li>Open from <time datetime="{{ opens|date:'c' }}">{{ opens|date:"Y-m-d H:i" }} UTC</time> to <time datetime="{{ closes|date:'c' }}">{{ closes|date:"Y-m-d H:i" }} UTC</time>.</li>
+    <li>Answers save by themselves. When time is up, they are submitted.</li>
+  </ul>
+  {% for attempt in done %}<p>Attempt {{ attempt.number }}: submitted <time datetime="{{ attempt.submitted_at|date:'c' }}">{{ attempt.submitted_at|date:"Y-m-d H:i" }} UTC</time>.</p>{% endfor %}
+  {% if done and exam.results_released %}<p><a href="{% url 'exams:results' public_id=exam.public_id %}{{ suffix }}">See your results</a></p>{% endif %}
+  {% if blocked %}<p class="note">{{ blocked }}</p>
+  {% else %}
+  <h2>What is monitored</h2>
+  <div class="box pre">{{ notice }}</div>
+  <p id="declined" class="note"{% if not declined %} hidden{% endif %}>You declined. {{ exam.alternative }} You can still change your mind.</p>
+  <div id="agree-row"><label class="check"><input type="checkbox" id="agree"> I have read this and agree.</label></div>
+  <p><button id="continue" type="button">Continue</button>
+     <button id="decline" type="button" class="quiet">I do not agree</button></p>
+  {% endif %}
+</section>
+
+<section id="setup" hidden>
+  <h1>Get ready</h1>
+  <p id="setup-note">The clock has not started.</p>
+  <ol id="steps"></ol>
+  <p><button id="begin" type="button" disabled>Start</button></p>
+</section>
+
+<section id="paper" hidden>
+  <h1 class="sr">Questions</h1>
+  <div id="fullscreen-note" class="note" hidden>You left full screen. This was logged. <button type="button" id="refull">Return to full screen</button></div>
+  <div id="media-note" class="note" hidden><span></span> <button type="button" id="refix">Turn it back on</button></div>
+  <form id="questions"></form>
+  <p><button id="submit" type="button">Submit</button></p>
+</section>
+
+<section id="done" hidden>
+  <h1>Submitted</h1>
+  <p id="done-text">Your answers are in. You can close this page.</p>
+  <p><a href="{% url 'exams:take' public_id=exam.public_id %}{{ suffix }}">Back to the start page</a></p>
+</section>
+<p id="problem" class="error" role="alert" hidden></p>
+</main>
+
+<aside id="capture" hidden aria-label="What is being captured">
+  <strong>Capturing now</strong>
+  <video id="self" muted playsinline aria-label="Your camera"></video>
+  <ul id="capture-list"></ul>
+  <button type="button" id="recalibrate" class="quiet" hidden>Recalibrate eye tracking</button>
+</aside>
+
+<dialog id="prompt" aria-labelledby="prompt-title">
+  <h2 id="prompt-title"></h2><p id="prompt-text"></p><p id="prompt-buttons"></p>
+</dialog>
+<div id="dot" hidden aria-hidden="true"></div>
+</body>
+</html>

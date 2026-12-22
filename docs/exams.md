@@ -1,0 +1,93 @@
+# Quizzes and exams
+
+Timed quizzes and exams that students take in the browser, with optional monitoring. Course page →
+**New Quiz or Exam**. Everything about monitoring is a checkbox, and can be changed for one student.
+
+Monitoring cannot prevent cheating. It leaves evidence for a person to review. It never changes a grade.
+
+## Quick start
+
+1. Create the exam, add questions (one by one, or paste many), and press **Try it as a student**.
+2. Set up **Student sign-in** once: the same GitLab application the coding recorder uses.
+3. Tick **Open to students** and share the link on the exam's page.
+4. Afterwards open an attempt to see flags, clips and answers. Correct points where needed, then tick
+   **Students can see their score**.
+
+Question types: one answer, several answers (optional partial credit), true / false; each with an
+optional picture. Pools give every student a random few. Correcting an answer key rescores everyone.
+
+## Monitoring
+
+| Checkbox | What is flagged |
+|---|---|
+| Full screen | Leaving it |
+| Leaving the page | Alt-Tab, other tabs and windows, side panels, a second display (Chrome, Edge), content added by extensions, and answers given right after coming back |
+| Block copy and paste | Attempts to copy, paste, print or open developer tools |
+| Mouse movement | Path for replay, long absences, clicks made by scripts |
+| Camera | Stopped, covered, frozen picture, software cameras |
+| Screen share | Stopped. Whole screen is required where the browser says what is shared |
+| ID snapshots | Shown next to the reference photo for a person to compare |
+| Check snapshots * | Dark picture, no face, several faces |
+| Eye and head movement * | Looking away 3 s or longer, repeated glances the same way, no face, several faces |
+| Liveness prompts * | Head turn or blink not done within 12 s, twice |
+| Automatic face matching * | Snapshot unlike the reference photo |
+| Safe Exam Browser | Any other browser is refused |
+
+\* Face analysis. Off for the whole site until an administrator activates it at `/exams/site/` and
+writes down why it may be used. Eye movement and liveness run in the student's browser and send only
+the flags. Face matching and snapshot checks run on the Athina server. No outside service is used.
+
+**What is saved.** Camera and screen are recorded in 10-second pieces in the browser and thrown away,
+except the pieces around a flag: at most one per kind of flag every 45 s and 40 flags per attempt.
+Thresholds: `static/athinaweb/exams/face-logic.js` (`LIMITS`) and `exams/switches.py` (`severity_of`).
+
+## Installing
+
+```bash
+pip install ".[web,faces]"            # "faces" only for snapshot checks and face matching
+python manage.py exams_fetch_models   # 60 MB, only for the * features; checksums are verified
+python manage.py migrate
+```
+
+`Dockerfile.web` does the first two. Before real students use it:
+
+- **Workers**: run gunicorn with several, e.g. `--workers 4 --threads 4`. With its default of one, a
+  single slow request holds up everybody's exam.
+- **Cloudflare Access** (or similar) must let students reach `/exams/take/*`,
+  `/recorder/connect/callback/` and `/static/athinaweb/exams/*`. These check access themselves.
+- **HTTPS** is required: browsers refuse camera and screen sharing without it.
+- **Encryption key**: photos and clips are encrypted with a key made from `SECRET_KEY`, or from the
+  environment variable `ATHINA_EXAM_MEDIA_KEY`. Losing or changing it makes them unreadable.
+- **Upload size**: the proxy must accept 12 MB (`client_max_body_size`).
+- **Backups** must expire too, or deleted records live on in them.
+
+## Privacy and records
+
+- Students see what is on and agree before anything is captured. The exact text, time and answer are
+  stored. Any change asks again. Students who decline see the alternative you wrote.
+- Photos and clips: only the course's instructor and their teaching assistants. Other administrators
+  see flags and grades only. Who opened what is logged.
+- Files are in `athina_files/exam_media/`. The file browser cannot reach them.
+- Records are deleted a set number of months after final grades; photos and clips can go earlier. The
+  daemon's regular poll triggers this daily. A **hold** on an attempt blocks deletion.
+
+## Limits
+
+- Phones, second computers, notes on the desk and people out of view are invisible unless the student
+  looks at them. A web page cannot lock a computer.
+- The student controls the browser. Someone skilled can fake a camera or silence flags, and a browser
+  controlled by an AI agent can look like a person. Long silence is flagged; false calm is not.
+- Firefox does not report second displays or what kind of screen is shared. Phones and tablets mostly
+  cannot share the screen. Eye tracking needs WebGL.
+- Face analysis works less well for some people, in bad light, and with some glasses. The face models
+  are Apache-2.0 (MediaPipe, SFace) and MIT (YuNet); SFace was trained on public web photo collections,
+  so check that this is acceptable to you.
+- Safe Exam Browser is recognised by its Config Key hash, which a determined person could copy.
+  Its default settings block camera and screen sharing, so allow both in its configuration if used.
+
+## Tests
+
+```bash
+ATHINA_USE_SQLITE_FOR_TESTS=1 python manage.py test athina_web.exams
+node --test athina_web/exams/tests/js/*.mjs
+```

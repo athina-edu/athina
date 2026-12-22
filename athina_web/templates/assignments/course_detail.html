@@ -18,7 +18,8 @@
 <h3>{{ course.name }}</h3>
 <hr>
 <div class="mb-3">
-{% if can_manage %}<a class="btn btn-success" href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">New Assignment</a>{% endif %}
+{% if can_manage %}<a class="btn btn-success" href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">New Assignment</a>
+<a class="btn btn-success" href="{% url 'exams:create' course_id=course.pk %}">New Quiz or Exam</a>{% endif %}
 {% if can_manage_students %}<a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">Import Students</a>{% endif %}
 <a class="btn btn-info" href="{% url 'assignments:student_list' course_id=course.pk %}">{% if can_manage_students %}Manage Students{% else %}View Students{% endif %}</a>
 {% if can_manage %}
@@ -52,6 +53,24 @@
 </div>
 {% else %}
 <p class="text-muted">No assignments in this course yet.</p>
+{% endif %}
+
+{% if exams %}
+<h5 class="mt-4">Quizzes and exams</h5>
+<div class="table-responsive">
+<table class="table table-striped">
+<tr><th>Name</th><th>Type</th><th>Opens</th><th>Closes</th><th>Status</th></tr>
+{% for exam in exams %}
+<tr>
+<td><a href="{% url 'exams:detail' exam_id=exam.pk %}">{{ exam.name }}</a></td>
+<td>{{ exam.get_kind_display }}</td>
+<td>{{ exam.opens_at|date:"Y-m-d H:i" }}</td>
+<td>{{ exam.closes_at|date:"Y-m-d H:i" }}</td>
+<td>{% if not exam.published %}Draft{% elif exam.is_open %}Open{% else %}Closed or not open yet{% endif %}</td>
+</tr>
+{% endfor %}
+</table>
+</div>
 {% endif %}
 
 <h5 class="mt-4">Students ({{ students.count }})</h5>

@@ -7,8 +7,14 @@ RUN apt-get update && \
 WORKDIR /code
 COPY . .
 
-RUN pip3 install --no-cache-dir ".[web]"
+RUN pip3 install --no-cache-dir ".[web,faces]"
+
+# Files for the optional face features of exams. The real settings_secret.py is
+# mounted when the container starts; a placeholder is enough for this step.
+RUN if [ -f athina_web/settings_secret.py ]; then python manage.py exams_fetch_models; else \
+      cp athina_web/settings_secret.py.template athina_web/settings_secret.py && \
+      python manage.py exams_fetch_models && rm athina_web/settings_secret.py; fi
 
 EXPOSE 8001
 
-CMD ["gunicorn", "--bind", ":8001", "--workers", "3", "athina_web.wsgi:application"]
+CMD ["gunicorn", "--bind", ":8001", "--workers", "4", "--threads", "4", "athina_web.wsgi:application"]

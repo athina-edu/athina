@@ -80,7 +80,8 @@ class Identity(models.Model):
     gitlab_user_id = models.BigIntegerField()
     gitlab_username = models.CharField(max_length=255)
     email_matches = models.BooleanField(default=False)
-    notice_accepted_at = models.DateTimeField()
+    # NULL when the student has only signed in for an exam so far.
+    notice_accepted_at = models.DateTimeField(null=True, blank=True)
     connected_at = models.DateTimeField(default=timezone.now)
 
 

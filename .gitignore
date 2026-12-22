@@ -33,3 +33,7 @@ coverage.xml
 coverage.json
 .env
 .env.*
+# Downloaded by: python manage.py exams_fetch_models
+athina_web/exams/face_models/
+athina_web/static/athinaweb/exams/vendor/
+athina_files/exam_media/

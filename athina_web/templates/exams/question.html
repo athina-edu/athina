@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
+{% block title %}Question - {{ exam.name }}{% endblock %}
+{% block breadcrumbs %}{% include 'exams/crumbs.html' with here='Question' %}{% endblock %}
+{% block content %}
+<div class="mt-2 col-lg-8 p-0">
+<h4>{% if item.pk %}Edit question{% else %}New question{% endif %}</h4>
+{% if used %}<div class="alert alert-info">Students have started. Corrections change existing scores at once.</div>{% endif %}
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+{% for e in form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
+{% include 'exams/field.html' with field=form.kind %}
+{% include 'exams/field.html' with field=form.text %}
+<fieldset class="form-group"><legend class="col-form-label pt-0">Answers <small class="text-muted">Tick the correct ones. For true / false, tick row 1 if the statement is true or row 2 if it is false.</small></legend>
+{% for text, right in form.option_rows %}<div class="input-group mb-1"><div class="input-group-prepend"><div class="input-group-text">{{ right }}</div></div>{{ text }}</div>{% endfor %}</fieldset>
+{% include 'exams/field.html' with field=form.points %}
+{% include 'exams/field.html' with field=form.partial %}
+{% include 'exams/field.html' with field=form.pool %}
+{% if item.image %}<p><img class="img-fluid" style="max-height:200px" src="{% url 'exams:question_picture' exam_id=exam.pk question_id=item.pk %}" alt="{{ item.image_alt }}"></p>
+{% include 'exams/field.html' with field=form.remove_picture %}{% endif %}
+{% include 'exams/field.html' with field=form.picture %}
+{% include 'exams/field.html' with field=form.image_alt %}
+{% include 'exams/field.html' with field=form.voided %}
+<button class="btn btn-primary">Save</button>
+{% if not used %}<button class="btn btn-outline-primary" name="another" value="1">Save and add another</button>{% endif %}
+<a class="btn btn-secondary" href="{% url 'exams:questions' exam_id=exam.pk %}">Cancel</a>
+</form></div>
+{% endblock %}

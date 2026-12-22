@@ -104,9 +104,13 @@ def connect_callback(request):
     if (not pending or not hmac.compare_digest(pending['state'].encode(),
                                                request.GET.get('state', '').encode())
             or timezone.now().timestamp() - pending['at'] > SIGN_IN_LIFETIME):
-        return _problem(request, 'This sign-in has expired. Start again from VS Code.')
+        return _problem(request, 'This sign-in has expired. Start again from VS Code, or from '
+                                 'the exam link.')
     if not request.GET.get('code'):
-        return _problem(request, 'GitLab did not complete the sign-in. Start again from VS Code.')
+        return _problem(request, 'GitLab did not complete the sign-in. Please start again.')
+    if 'exam' in pending:
+        from athina_web.exams.signin import complete
+        return complete(request, pending)
     config = get_object_or_404(RecorderSettings.objects.select_related('assignment__course'),
                                pk=pending['config'])
     course = config.assignment.course
@@ -143,7 +147,7 @@ def fetch_account(host, app, code, verifier, redirect_uri):
         token = reply.json().get('access_token') if reply.status_code == 200 else None
         if not token:
             log.warning('GitLab refused a recorder sign-in (HTTP %s)', reply.status_code)
-            raise SignInError('GitLab refused the sign-in. Start again from VS Code.')
+            raise SignInError('GitLab refused the sign-in. Please start again.')
         reply = requests.get(base + '/api/v4/user', timeout=10, allow_redirects=False,
                              headers={'Authorization': 'Bearer %s' % token})
         account = reply.json() if reply.status_code == 200 else {}
@@ -160,8 +164,12 @@ def fetch_account(host, app, code, verifier, redirect_uri):
     return account
 
 
-def match_student(course, host, account):
-    """The one roster student this GitLab account belongs to, or SignInError."""
+def match_student(course, host, account, notice=True):
+    """The one roster student this GitLab account belongs to, or SignInError.
+
+    ``notice`` says whether the student has just accepted the recorder's notice;
+    signing in for an exam must not count as that.
+    """
     username = account['username']
     # GitLab only fills `email` with an address the account has confirmed.
     email = (account.get('email') or '') if account.get('confirmed_at') else ''
@@ -187,9 +195,11 @@ def match_student(course, host, account):
                 log.warning('Recorder sign-in conflict for student %s', student.pk)
                 raise SignInError('A different GitLab account is already connected for this '
                                   'student. Please contact your instructor.')
+        accepted = {'notice_accepted_at': timezone.now()} if notice else {}
         Identity.objects.update_or_create(student=student, defaults={
+            **accepted,
             'gitlab_host': host, 'gitlab_user_id': account['id'],
             'gitlab_username': username[:255],
             'email_matches': bool(email) and email.lower() == student.email.lower(),
-            'notice_accepted_at': timezone.now(), 'connected_at': timezone.now()})
+            'connected_at': timezone.now()})
     return student

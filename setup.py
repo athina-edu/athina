@@ -27,7 +27,11 @@ setup(
             'djangorestframework>=3.15',
             'django-registration>=3.4',
             'gunicorn>=22.0',
+            # Exams: encrypted photos and clips, safe re-encoding of pictures
+            'cryptography>=42', 'Pillow>=10.3',
         ],
+        # Optional checks on exam snapshots (see docs/exams.md)
+        'faces': ['opencv-python-headless>=4.8'],
         'test': [
             'pytest>=7.0', 'docker>=6.0',
             'pytest-timeout>=2.0', 'pytest-cov>=4.0',

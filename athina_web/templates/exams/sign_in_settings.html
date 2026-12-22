@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
+{% block title %}Student sign-in{% endblock %}
+{% block breadcrumbs %}{% include 'exams/crumbs.html' with here='Student sign-in' %}{% endblock %}
+{% block content %}
+<div class="mt-2 col-lg-7 p-0"><h4>GitLab sign-in <small class="text-muted">once, for all your courses</small></h4>
+{% if not host %}<p>First set the GitLab address in <a href="{% url 'accounts:profile' %}">your profile</a>.</p>{% endif %}
+<p>In GitLab: <strong>Edit profile → Access → Applications → Add new application</strong>. Use this redirect URI, keep <strong>Confidential</strong> ticked, and choose only the <code>read_user</code> scope. If the coding recorder already works, nothing is left to do.</p>
+<p><code>{{ callback }}</code></p>
+<form method="post">{% csrf_token %}{% for e in form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}{% for field in form %}{% include 'exams/field.html' %}{% endfor %}<button class="btn btn-primary">Save</button></form></div>
+{% endblock %}

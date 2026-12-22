@@ -1,0 +1,8 @@
+{% autoescape off %}{% if lines %}During this {{ exam.kind }}:
+{% for line in lines %}- {{ line }}
+{% endfor %}
+{% endif %}Your answers, when you change them, and connection problems are logged.
+
+{% if captures %}Sound is never recorded. {% endif %}Only your instructor and the course's teaching assistants see these records. Anything unusual is looked at by a person. It never changes your grade by itself.
+
+{% if exam.media_days is not None and captures %}Photos and clips are deleted after {{ exam.media_delete_on|date:"F j, Y" }}. {% endif %}{% if exam.retention_months or exam.delete_on %}All records are deleted after {{ exam.delete_on|date:"F j, Y" }}, unless they are needed for an open case, appeal or records request.{% endif %}{% endautoescape %}

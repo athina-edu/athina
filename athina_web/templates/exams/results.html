@@ -1,0 +1,18 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Results: {{ exam.name }}</title>
+<link rel="stylesheet" href="{% static 'athinaweb/exams/exam.css' %}"></head>
+<body><main>
+<h1>Results: {{ exam.name }}</h1>
+{% for attempt, grade in attempts %}
+<h2>Attempt {{ attempt.number }}: {{ grade.total }} of {{ grade.possible }} points</h2>
+{% if exam.show_answers %}
+{% for row in grade.rows %}
+<div class="question"><p class="pre"><strong>{{ row.number }}.</strong> {{ row.question.text }}</p>
+<ul>{% for option in row.options %}<li>{{ option.text }}{% if option.chosen %} <strong>(your answer)</strong>{% endif %}{% if option.correct %} <strong>(correct)</strong>{% endif %}</li>{% endfor %}</ul>
+<p>{% if row.question.voided %}This question does not count.{% else %}{{ row.points }} of {{ row.question.points }} points{% endif %}{% if row.answer.note %}. {{ row.answer.note }}{% endif %}</p></div>
+{% endfor %}{% endif %}
+{% empty %}<p>You have no finished attempt.</p>{% endfor %}
+<p><a href="{% url 'exams:take' public_id=exam.public_id %}{{ suffix }}">Back</a></p>
+</main></body></html>

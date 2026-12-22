@@ -279,13 +279,16 @@ def delete(request, assignment_id, student_id):
     return redirect('recorder:student', assignment_id=assignment.pk, student_id=student.pk)
 
 
-def deletion_guard(request, what, cancel_url, assignments=None, student=None):
+def deletion_guard(request, what, cancel_url, assignments=None, student=None, course=None):
     """Page to show instead of deleting ``what``, or None when it may go ahead.
 
     Called by the existing delete views before they touch anything.
     """
+    from athina_web.exams.services import deletion_blockers as exam_blockers
+
     from .services import deletion_blockers
-    holds, early = deletion_blockers(assignments, student)
+    holds, early = map(sum, zip(deletion_blockers(assignments, student),
+                                exam_blockers(course=course, student=student)))
     if not holds and (not early or (request.method == 'POST'
                                     and request.POST.get('confirm') == 'yes')):
         return None

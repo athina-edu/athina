@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
+{% block title %}Questions - {{ exam.name }}{% endblock %}
+{% block breadcrumbs %}{% include 'exams/crumbs.html' with here='Questions' %}{% endblock %}
+{% block content %}
+<div class="mt-2">
+<h4>Questions</h4>
+{% include 'exams/problems.html' %}
+{% if started %}<div class="alert alert-info">Students have started. You can still correct wording and the right answers, or leave a question out of the score. Scores update at once.</div>
+{% else %}<a class="btn btn-success mb-3" href="{% url 'exams:question_new' exam_id=exam.pk %}">Add a question</a>{% endif %}
+<a class="btn btn-secondary mb-3" href="{% url 'exams:take' public_id=exam.public_id %}?preview=1" target="_blank" rel="noopener">Try it as a student</a>
+{% if questions %}<div class="table-responsive"><table class="table table-sm">
+<thead><tr><th>#</th><th>Question</th><th>Answers</th><th>Points</th><th>Pool</th><th></th></tr></thead><tbody>
+{% for q in questions %}<tr{% if q.voided %} class="text-muted"{% endif %}>
+<td>{{ forloop.counter }}</td>
+<td><a href="{% url 'exams:question' exam_id=exam.pk question_id=q.pk %}">{{ q.text|truncatechars:120 }}</a>{% if q.image %} <span class="badge badge-light border">picture</span>{% endif %}{% if q.voided %} <span class="badge badge-secondary">not scored</span>{% endif %}</td>
+<td class="small">{% for o in q.options %}<div>{% if o.correct %}<strong>✓ {{ o.text|truncatechars:60 }}</strong>{% else %}{{ o.text|truncatechars:60 }}{% endif %}</div>{% endfor %}</td>
+<td>{{ q.points }}</td><td>{{ q.pool.name|default:"everyone" }}</td>
+<td>{% if not started %}<form method="post" action="{% url 'exams:question_delete' exam_id=exam.pk question_id=q.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger">Delete</button></form>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if not started %}
+<div class="row"><div class="col-lg-7">
+<h5>Paste several questions</h5>
+<p class="small text-muted">Leave an empty line between questions. Mark right answers with <code>*</code> and wrong ones with <code>-</code>.</p>
+<pre class="small bg-light p-2">Which command sorts the rows?
+* ORDER BY
+- GROUP BY</pre>
+<form method="post">{% csrf_token %}<label for="id_pasted">Questions</label>{{ import_form.pasted }}{% for e in import_form.pasted.errors %}<small class="text-danger d-block">{{ e }}</small>{% endfor %}
+<button class="btn btn-primary mt-2">Add these</button></form>
+</div><div class="col-lg-5">
+<h5>Question pools</h5>
+<p class="small text-muted">Each student gets a random few from a pool. Assign questions to a pool by editing them.</p>
+{% for pool in pools %}<form method="post" class="mb-1" action="{% url 'exams:pool_delete' exam_id=exam.pk pool_id=pool.pk %}">{% csrf_token %}{{ pool.name }}: {{ pool.draw }} of {{ pool.questions.count }} <button class="btn btn-sm btn-outline-danger">Remove pool</button></form>{% endfor %}
+<form method="post" class="mt-3">{% csrf_token %}{% for field in pool_form %}{% include 'exams/field.html' %}{% endfor %}<button class="btn btn-primary">Add pool</button></form>
+</div></div>{% endif %}
+</div>
+{% endblock %}
