@@ -1,7 +1,7 @@
 {% extends 'base.html' %}{% load exam_tags static %}
 {% block title %}{{ attempt.who }} - {{ exam.name }}{% endblock %}
-{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
-{% block head_addition %}{% load static %}<script src="{% static 'athinaweb/exams/staff.js' %}" defer></script>{% endblock %}
+{% block late_styles %}{% load exam_tags %}<link rel="stylesheet" href="{% exam_asset 'staff.css' %}">{% endblock %}
+{% block head_addition %}{% load exam_tags %}<script src="{% exam_asset 'staff.js' %}" defer></script>{% endblock %}
 {% block breadcrumbs %}{% include 'exams/crumbs.html' with here=attempt.who %}{% endblock %}
 {% block content %}
 <div class="mt-2">

@@ -1,8 +1,8 @@
-{% load static %}<!DOCTYPE html>
+{% load exam_tags %}<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Results: {{ exam.name }}</title>
-<link rel="stylesheet" href="{% static 'athinaweb/exams/exam.css' %}"></head>
+<link rel="stylesheet" href="{% exam_asset 'exam.css' %}"></head>
 <body><main>
 <h1>Results: {{ exam.name }}</h1>
 {% for attempt, grade in attempts %}

@@ -1,12 +1,12 @@
-{% load static %}<!DOCTYPE html>
+{% load exam_tags %}<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ exam.name }}</title>
-<link rel="stylesheet" href="{% static 'athinaweb/exams/exam.css' %}">
+<link rel="stylesheet" href="{% exam_asset 'exam.css' %}">
 {{ config|json_script:"config" }}
-<script type="module" src="{% static 'athinaweb/exams/exam.js' %}"></script>
+<script type="module" src="{% exam_asset 'exam.js' %}"></script>
 </head>
 <body>
 <header id="bar" hidden>
@@ -34,7 +34,7 @@
   <h2>What is monitored</h2>
   <div class="box pre">{{ notice }}</div>
   <p>By continuing, you agree to follow all of the above.</p>
-  <p><button id="continue" type="button">Continue</button></p>
+  <p><button id="continue" type="button" disabled>Continue</button> <span id="loading">Loading… If this does not go away, reload the page.</span></p>
   {% endif %}
 </section>
 

@@ -1,6 +1,6 @@
 // Runs MediaPipe on the camera picture, inside this page. Nothing it measures
 // is sent anywhere; only the decisions from face-logic.js become events.
-import { measure } from './face-logic.js';
+const { measure } = await import(`./face-logic.js${new URL(import.meta.url).search}`);
 
 const VENDOR = new URL('./vendor', import.meta.url).href;
 

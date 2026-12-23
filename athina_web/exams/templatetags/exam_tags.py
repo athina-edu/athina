@@ -1,6 +1,29 @@
+import functools
+import hashlib
+from pathlib import Path
+
 from django import template
+from django.conf import settings
+from django.templatetags.static import static
 
 register = template.Library()
+
+ASSETS = Path(settings.BASE_DIR) / 'athina_web/static/athinaweb/exams'
+
+
+@functools.lru_cache(maxsize=1)
+def asset_version():
+    digest = hashlib.sha256()
+    for path in sorted([*ASSETS.glob('*.js'), *ASSETS.glob('*.css')]):
+        digest.update(path.name.encode() + path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+@register.simple_tag
+def exam_asset(name):
+    """Address of a script or style that changes with the code. Without it a browser
+    can combine a new page with an old cached script. exam.js passes it on."""
+    return '%s?v=%s' % (static('athinaweb/exams/' + name), asset_version())
 
 
 @register.filter

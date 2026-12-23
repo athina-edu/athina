@@ -1,6 +1,7 @@
-import { Camera, Clips, Screen } from './capture.js';
-import { Attention, Liveness, PROMPTS, calibrate } from './face-logic.js';
-import { PageWatch } from './watch.js';
+// Load the other modules with this file's ?v=, so all come from the same release.
+const load = (name) => import(`./${name}.js${new URL(import.meta.url).search}`);
+const [{ Camera, Clips, Screen }, { Attention, Liveness, PROMPTS, calibrate }, { PageWatch }] =
+  await Promise.all(['capture', 'face-logic', 'watch'].map(load));
 
 const config = JSON.parse(document.getElementById('config').textContent);
 const $ = (id) => document.getElementById(id);
@@ -128,6 +129,8 @@ if ($('continue')) {
       await setup();
     } catch (error) { problem(error.message); $('continue').disabled = false; }
   });
+  // Only now does a click do something.
+  $('continue').disabled = false; $('loading').hidden = true;
 }
 
 async function safeExamBrowser() {
@@ -255,7 +258,7 @@ function captureList() {
 // --- face analysis ----------------------------------------------------------------
 
 async function loadFace() {
-  const { Face } = await import('./face.js');
+  const { Face } = await load('face');
   face = new Face(camera.video);
   await face.load();
   face.onError = () => { face = null; flag('analysis_unavailable')(); captureList(); };

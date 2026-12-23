@@ -80,6 +80,13 @@ class ConsentTests(ExamCase):
         self.call('prepare')
         self.assertEqual(Consent.objects.count(), 1)
 
+    def test_scripts_are_versioned(self):
+        # An old cached script on a new page leaves Continue doing nothing.
+        self.enter()
+        page = self.client.get(self.url()).content.decode()
+        for name in ('exam.js', 'exam.css'):
+            self.assertRegex(page, r'athinaweb/exams/%s\?v=[0-9a-f]{12}"' % name)
+
     def test_changed_conditions_ask_again(self):
         self.enter()
         self.agree()

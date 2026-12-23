@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block late_styles %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/exams/staff.css' %}">{% endblock %}
+{% block late_styles %}{% load exam_tags %}<link rel="stylesheet" href="{% exam_asset 'staff.css' %}">{% endblock %}
 {% block title %}{% if new %}New quiz or exam{% else %}Settings - {{ exam.name }}{% endif %}{% endblock %}
 {% block breadcrumbs %}{% if new %}{% include 'exams/crumbs.html' with here='New quiz or exam' %}{% else %}{% include 'exams/crumbs.html' with here='Settings' %}{% endif %}{% endblock %}
 {% block content %}
