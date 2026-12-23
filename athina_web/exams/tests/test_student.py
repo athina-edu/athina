@@ -70,15 +70,15 @@ class ConsentTests(ExamCase):
         self.call('prepare', status=403)
         self.assertFalse(Attempt.objects.exists())
 
-    def test_declining_is_recorded_and_can_be_reversed(self):
+    def test_continuing_is_agreeing(self):
         self.enter()
-        version = self.client.get(self.url()).context['config']['version']
-        self.call('consent', {'version': version, 'accepted': False})
-        self.call('prepare', status=403)
-        self.assertContains(self.client.get(self.url()), 'You declined.')
+        page = self.client.get(self.url())
+        self.assertContains(page, 'By continuing, you agree to follow all of the above.')
+        for gone in ('type="checkbox"', 'I do not agree'):
+            self.assertNotContains(page, gone)
         self.agree()
         self.call('prepare')
-        self.assertEqual(Consent.objects.count(), 2)
+        self.assertEqual(Consent.objects.count(), 1)
 
     def test_changed_conditions_ask_again(self):
         self.enter()
@@ -86,7 +86,7 @@ class ConsentTests(ExamCase):
         old = Consent.objects.get().version
         self.switch(camera=True)
         self.call('prepare', status=403)
-        self.call('consent', {'version': old, 'accepted': True}, status=409)
+        self.call('consent', {'version': old}, status=409)
         self.agree()
         self.call('prepare')
         self.assertIn('camera is on', Consent.objects.first().text)

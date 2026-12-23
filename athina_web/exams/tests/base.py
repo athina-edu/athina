@@ -94,7 +94,7 @@ class ExamCase(TestCase):
 
     def agree(self):
         version = self.client.get(self.url()).context['config']['version']
-        self.call('consent', {'version': version, 'accepted': True})
+        self.call('consent', {'version': version})
 
     def start(self, student=None):
         self.enter(student)

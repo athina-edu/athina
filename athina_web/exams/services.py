@@ -48,7 +48,7 @@ def notice(exam, switches):
 
 def has_consent(exam, student, version):
     latest = Consent.objects.filter(exam=exam, student=student).first()
-    return latest is not None and latest.accepted and latest.version == version
+    return latest is not None and latest.version == version
 
 
 # --- starting --------------------------------------------------------------

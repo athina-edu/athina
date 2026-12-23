@@ -93,7 +93,7 @@ class EditingTests(StaffCase):
         return {'name': 'Quiz 1', 'kind': 'quiz', 'opens_at': '2027-01-10T09:00',
                 'closes_at': '2027-01-10T11:00', 'duration_minutes': 50, 'attempts_allowed': 1,
                 'random_checks': 3, 'final_grades_on': '2027-03-20', 'retention_months': 6,
-                'alternative': 'x', **fields}
+                **fields}
 
     def test_create_and_dependencies(self):
         self.as_(self.faculty)

@@ -268,20 +268,15 @@ def _overview(exam):
         row[severity] += 1
         row['open'] += decision == ''
         row['follow_up'] += decision == 'follow_up'
-    latest = {}
-    for consent in Consent.objects.filter(exam=exam).order_by('at', 'pk'):
-        latest[consent.student_id] = consent
     overrides = {o.student_id: o for o in exam.overrides.all()}
     held = set(Hold.objects.filter(attempt__exam=exam).values_list('attempt__student_id', flat=True))
     rows = []
     for student in exam.course.students.select_related('exam_reference'):
         mine = attempts.get(student.pk, [])
         best, graded = services.best_attempt(mine, questions)
-        consent = latest.get(student.pk)
         rows.append({'student': student, 'attempts': mine, 'best': best, 'grade': graded,
                      'counts': counts.get(student.pk, Counter()),
                      'override': overrides.get(student.pk), 'hold': student.pk in held,
-                     'declined': consent is not None and not consent.accepted,
                      'reference': getattr(student, 'exam_reference', None)})
     rows.sort(key=lambda r: ([-r['counts'][s] for s in ('high', 'medium', 'low')],
                              r['student'].email))
@@ -583,8 +578,8 @@ def export(request, exam, attempt_id):
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
         archive.writestr('report.txt', '\n'.join(lines))
         if consent:
-            archive.writestr('consent.txt', 'Accepted: %s\nAt: %s\nVersion: %s\n\n%s' % (
-                consent.accepted, consent.at.isoformat(), consent.version, consent.text))
+            archive.writestr('consent.txt', 'Agreed at: %s\nVersion: %s\n\n%s' % (
+                consent.at.isoformat(), consent.version, consent.text))
         for piece in item.media.all():
             ending = {'image/jpeg': 'jpg', 'video/webm': 'webm', 'video/mp4': 'mp4'}[piece.mime]
             try:

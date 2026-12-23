@@ -9,7 +9,7 @@
 <p>{% for a in siblings %}{% if a.pk != attempt.pk %}<a href="{% url 'exams:attempt' exam_id=exam.pk attempt_id=a.pk %}">Attempt {{ a.number }}</a> {% endif %}{% endfor %}
 Started {{ attempt.started_at|date:"Y-m-d H:i:s"|default:"not yet" }}{% if attempt.submitted_at %}, submitted {{ attempt.submitted_at|date:"Y-m-d H:i:s" }}{% elif attempt.deadline %}, time is up at {{ attempt.deadline|date:"H:i:s" }}{% endif %}
 · <strong>{{ grade.total }} / {{ grade.possible }}</strong> points<br>
-Monitoring: {{ active|join:", "|default:"none" }}{% if consent %} · {{ consent.accepted|yesno:"agreed,declined" }} {{ consent.at|date:"Y-m-d H:i" }}{% endif %}</p>
+Monitoring: {{ active|join:", "|default:"none" }}{% if consent %} · agreed {{ consent.at|date:"Y-m-d H:i" }}{% endif %}</p>
 
 {% if snapshots or reference %}
 <h5>Who took it</h5>

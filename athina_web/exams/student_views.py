@@ -100,8 +100,6 @@ def take(request, public_id):
         'exam': exam, 'visitor': visitor, 'notice': text, 'blocked': blocked, 'done': done,
         'opens': opens, 'closes': closes, 'suffix': suffix,
         'minutes': exam.duration_minutes + (override.extra_minutes if override else 0),
-        'declined': (not visitor.preview and Consent.objects.filter(
-            exam=exam, student=visitor.student).values_list('accepted', flat=True).first() is False),
         'config': {
             'csrf': get_token(request), 'api': base + 'api/', 'suffix': suffix, 'base': base,
             'version': version, 'switches': switches, 'checks': exam.random_checks,
@@ -222,11 +220,8 @@ def consent(request, exam, visitor):
     version, text = services.notice(exam, switches)
     if body.get('version') != version:
         raise Refused('The conditions have changed. Reload the page to read them.', 409)
-    if type(body.get('accepted')) is not bool:
-        raise Refused('Bad request.', 400)
     if visitor.student:
-        Consent.objects.create(exam=exam, student=visitor.student, version=version, text=text,
-                               accepted=body['accepted'])
+        Consent.objects.create(exam=exam, student=visitor.student, version=version, text=text)
     return {'ok': True}
 
 
@@ -238,7 +233,7 @@ def prepare(request, exam, visitor):
                 else exam.switches_for(visitor.student))
     version, _ = services.notice(exam, switches)
     if visitor.student and not services.has_consent(exam, visitor.student, version):
-        raise Refused('Read and accept the conditions first.')
+        raise Refused('Read the conditions and press Continue first.')
     seb_ok = _seb_ok(request, exam)
     if switches['seb'] and not seb_ok:
         raise Refused('Open this exam in Safe Exam Browser.')

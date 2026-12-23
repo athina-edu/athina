@@ -34,9 +34,8 @@ class ExamForm(_Styled, forms.ModelForm):
         fields = ('name', 'kind', 'instructions', 'published', 'opens_at', 'closes_at',
                   'duration_minutes', 'attempts_allowed', 'shuffle_questions', 'shuffle_options',
                   'results_released', 'show_answers', 'random_checks', 'seb_config_key',
-                  'alternative', 'final_grades_on', 'retention_months', 'media_days')
-        widgets = {'instructions': forms.Textarea(attrs={'rows': 3}),
-                   'alternative': forms.Textarea(attrs={'rows': 2})}
+                  'final_grades_on', 'retention_months', 'media_days')
+        widgets = {'instructions': forms.Textarea(attrs={'rows': 3})}
         help_texts = {'kind': 'Only the name students see. Both work the same way.'}
 
     def __init__(self, *args, **kwargs):

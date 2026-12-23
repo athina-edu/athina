@@ -26,9 +26,6 @@ class Exam(models.Model):
     name = models.CharField(max_length=200)
     kind = models.CharField(max_length=10, choices=KINDS, default='quiz')
     instructions = models.TextField(blank=True, default='')
-    alternative = models.TextField(
-        'If a student declines monitoring', blank=True,
-        default='Contact your instructor to arrange another way to take this exam.')
     published = models.BooleanField('Open to students', default=False)
     opens_at = models.DateTimeField()
     closes_at = models.DateTimeField()
@@ -142,12 +139,11 @@ class Override(models.Model):
 
 
 class Consent(models.Model):
-    """What a student was told, and what they answered, before any capture."""
+    """What a student was told and agreed to by continuing, before any capture."""
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='consents')
     student = models.ForeignKey(Student, on_delete=models.CASCADE)
     version = models.CharField(max_length=64)
     text = models.TextField()
-    accepted = models.BooleanField()
     at = models.DateTimeField(default=timezone.now)
 
     class Meta:

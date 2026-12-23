@@ -117,23 +117,16 @@ async function sendUploads() {
 // --- lobby --------------------------------------------------------------------
 
 if ($('continue')) {
-  $('agree').checked = config.consented;
   $('continue').addEventListener('click', async () => {
-    if (!$('agree').checked) { problem('Tick the box to continue.'); return; }
     problem(''); $('continue').disabled = true;
     try {
       if (config.seb) await safeExamBrowser();
-      if (!config.consented) await call('consent', { version: config.version, accepted: true });
+      if (!config.consented) await call('consent', { version: config.version });
       config.consented = true;
       const state = await call('prepare', {});
       page = state.page; on = state.switches; number = state.number;
       await setup();
     } catch (error) { problem(error.message); $('continue').disabled = false; }
-  });
-  $('decline').addEventListener('click', async () => {
-    try { await call('consent', { version: config.version, accepted: false });
-      config.consented = false; $('agree').checked = false; $('declined').hidden = false; problem('');
-    } catch (error) { problem(error.message); }
   });
 }
 

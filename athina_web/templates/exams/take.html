@@ -33,10 +33,8 @@
   {% else %}
   <h2>What is monitored</h2>
   <div class="box pre">{{ notice }}</div>
-  <p id="declined" class="note"{% if not declined %} hidden{% endif %}>You declined. {{ exam.alternative }} You can still change your mind.</p>
-  <div id="agree-row"><label class="check"><input type="checkbox" id="agree"> I have read this and agree.</label></div>
-  <p><button id="continue" type="button">Continue</button>
-     <button id="decline" type="button" class="quiet">I do not agree</button></p>
+  <p>By continuing, you agree to follow all of the above.</p>
+  <p><button id="continue" type="button">Continue</button></p>
   {% endif %}
 </section>
 

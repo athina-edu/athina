@@ -63,8 +63,8 @@ python manage.py migrate
 
 ## Privacy and records
 
-- Students see what is on and agree before anything is captured. The exact text, time and answer are
-  stored. Any change asks again. Students who decline see the alternative you wrote.
+- Students see what is on before anything is captured, and agree by pressing Continue. The exact text
+  and time are stored. Any change asks again.
 - Photos and clips: only the course's instructor and their teaching assistants. Other administrators
   see flags and grades only. Who opened what is logged.
 - Files are in `athina_files/exam_media/`. The file browser cannot reach them.

@@ -27,7 +27,7 @@ Link for students: <code>{{ student_url }}</code><br>
 <thead><tr><th>Student</th><th>Status</th><th>Score</th><th>High</th><th>Medium</th><th>Low</th><th>To review</th><th>Attempts</th>{% if can_manage %}<th></th>{% endif %}</tr></thead><tbody>
 {% for row in rows %}<tr>
 <td>{{ row.student.email }}{% if row.hold %} <span class="badge badge-dark">on hold</span>{% endif %}{% if row.override %} <span class="badge badge-light border">adjusted</span>{% endif %}</td>
-<td>{% if row.attempts %}{% with last=row.attempts|last %}{{ last.status }}{% endwith %}{% elif row.declined %}<span class="badge badge-warning">declined monitoring</span>{% else %}<span class="text-muted">not started</span>{% endif %}</td>
+<td>{% if row.attempts %}{% with last=row.attempts|last %}{{ last.status }}{% endwith %}{% else %}<span class="text-muted">not started</span>{% endif %}</td>
 <td>{% if row.grade %}{{ row.grade.total }} / {{ row.grade.possible }}{% endif %}</td>
 <td>{% if row.counts.high %}<span class="badge sev-high">{{ row.counts.high }}</span>{% endif %}</td>
 <td>{% if row.counts.medium %}<span class="badge sev-medium">{{ row.counts.medium }}</span>{% endif %}</td>
