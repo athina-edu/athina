@@ -13,6 +13,7 @@ from .forms import FacultyCreateForm, TACreateForm, TAAssignForm
 from .resend_email import send_email_safe
 import requests as http_requests
 import ipaddress
+import hashlib
 import logging
 import re
 import secrets
@@ -302,97 +303,98 @@ def test_resend(request):
 
 @login_required
 def gitlab_repos(request):
-    """Return repositories from the user's active Git hosting providers as JSON.
-    Results are cached for 5 minutes to avoid hammering the API on every page load."""
+    """Repositories for the picker on the assignment form, as JSON.
+
+    Without `q`: the ones that changed most recently. With `q` (three letters or
+    more): the matches. GitLab does the searching, because fetching every
+    repository of a busy account takes many slow requests.
+    """
     from django.core.cache import cache
 
     user_profile, _ = UserProfile.objects.get_or_create(user=request.user)
     provider = request.GET.get('provider', 'gitlab')
-    force_refresh = request.GET.get('refresh', '') == '1'
+    query = request.GET.get('q', '').strip()[:100]
+    if query and len(query) < REPO_QUERY_MIN:
+        return JsonResponse({"repos": [], "more": False, "error": "Type at least three letters."})
+    find = {'gitlab': _find_gitlab_repos, 'github': _find_github_repos}.get(provider)
+    if find is None:
+        return JsonResponse({"repos": [], "error": "Unknown provider: %s" % provider})
 
-    cache_key = "repos_%d_%s" % (request.user.id, provider)
-    cached = cache.get(cache_key) if not force_refresh else None
-    if cached is not None:
-        return JsonResponse(cached)
-
-    if provider == 'gitlab':
-        if not user_profile.gitlab_enabled or not user_profile.gitlab_token or not user_profile.gitlab_username:
-            return JsonResponse({"repos": [], "error": "Enable GitLab and set credentials in your profile first."})
-        headers = {"PRIVATE-TOKEN": user_profile.gitlab_token}
-        api_base = "https://%s/api/v4" % user_profile.gitlab_url
+    # Changing the account on the profile page must not show the old one's list.
+    account = '|'.join([user_profile.gitlab_url, user_profile.gitlab_token,
+                        user_profile.github_token, query.lower()])
+    cache_key = "repos_%d_%s_%s" % (request.user.id, provider,
+                                    hashlib.sha256(account.encode()).hexdigest())
+    result = cache.get(cache_key)
+    if result is None:
         try:
-            all_repos = []
-            page = 1
-            max_pages = 20
-            while page <= max_pages:
-                resp = http_requests.get(
-                    "%s/projects" % api_base,
-                    headers=headers,
-                    params={"per_page": 100, "page": page, "order_by": "name", "sort": "asc",
-                            "membership": "true", "simple": "true"},
-                    timeout=30,
-                )
-                if not resp.ok:
-                    return JsonResponse({"repos": [], "error": "GitLab API returned %d" % resp.status_code})
-                batch = resp.json()
-                if not batch:
-                    break
-                all_repos.extend(batch)
-                if len(batch) < 100:
-                    break
-                page += 1
-            repos = [{"name": p["name"], "http_url": p.get("http_url_to_repo", ""),
-                      "full_path": p.get("path_with_namespace", p["name"]), "provider": "gitlab"}
-                     for p in all_repos]
-            result = {"repos": repos, "error": None}
-            cache.set(cache_key, result, 300)  # cache 5 minutes
-            return JsonResponse(result)
+            repos = find(user_profile, query)
+        except _RepoError as error:
+            return JsonResponse({"repos": [], "error": str(error)})
         except Exception:
-            logging.getLogger('athina_web').exception(
-                "Error listing GitLab repositories")
-            return JsonResponse({"repos": [], "error": "Could not reach the GitLab API."})
+            logging.getLogger('athina_web').exception("Error listing repositories")
+            return JsonResponse({"repos": [], "error": "the Git server did not answer"})
+        result = {"repos": repos[:REPO_LIMIT], "more": len(repos) > REPO_LIMIT, "error": None}
+        cache.set(cache_key, result, 120)
+    return JsonResponse(result)
 
-    elif provider == 'github':
-        if not user_profile.github_enabled or not user_profile.github_token:
-            return JsonResponse({"repos": [], "error": "Enable GitHub and set credentials in your profile first."})
-        headers = {
-            "Authorization": "token %s" % user_profile.github_token,
-            "Accept": "application/vnd.github.v3+json",
-        }
-        api_base = "https://api.github.com"
-        try:
-            all_repos = []
-            page = 1
-            max_pages = 20
-            while page <= max_pages:
-                resp = http_requests.get(
-                    "%s/user/repos" % api_base,
-                    headers=headers,
-                    params={"per_page": 100, "page": page, "sort": "full_name",
-                            "direction": "asc", "type": "all"},
-                    timeout=30,
-                )
-                if not resp.ok:
-                    return JsonResponse({"repos": [], "error": "GitHub API returned %d" % resp.status_code})
-                batch = resp.json()
-                if not batch:
-                    break
-                all_repos.extend(batch)
-                if len(batch) < 100:
-                    break
-                page += 1
-            repos = [{"name": r["name"], "http_url": r.get("clone_url", ""),
-                      "full_path": r["full_name"], "provider": "github"}
-                     for r in all_repos]
-            result = {"repos": repos, "error": None}
-            cache.set(cache_key, result, 300)
-            return JsonResponse(result)
-        except Exception:
-            logging.getLogger('athina_web').exception(
-                "Error listing GitHub repositories")
-            return JsonResponse({"repos": [], "error": "Could not reach the GitHub API."})
 
-    return JsonResponse({"repos": [], "error": "Unknown provider: %s" % provider})
+REPO_QUERY_MIN = 3
+REPO_LIMIT = 20
+REPO_RECENT = 6
+
+
+class _RepoError(Exception):
+    """A reason the person can act on."""
+
+
+def _find_gitlab_repos(profile, query):
+    if not profile.gitlab_enabled or not profile.gitlab_token or not profile.gitlab_username:
+        raise _RepoError("turn on GitLab in your profile first")
+    params = {"membership": "true", "simple": "true", "order_by": "last_activity_at",
+              "per_page": REPO_LIMIT + 1 if query else REPO_RECENT}
+    if query:
+        # Namespaces too, so that "csci-330/sql" finds that group's repositories.
+        params.update(search=query, search_namespaces="true")
+    reply = http_requests.get("https://%s/api/v4/projects" % profile.gitlab_url, params=params,
+                              headers={"PRIVATE-TOKEN": profile.gitlab_token}, timeout=15)
+    if not reply.ok:
+        raise _RepoError("GitLab answered with error %d" % reply.status_code)
+    return [{"name": p["name"], "http_url": p.get("http_url_to_repo", ""),
+             "full_path": p.get("path_with_namespace", p["name"])} for p in reply.json()]
+
+
+def _find_github_repos(profile, query):
+    """GitHub cannot search "everything I have access to", so its list is
+    fetched once, kept for five minutes and searched here."""
+    from django.core.cache import cache
+    if not profile.github_enabled or not profile.github_token:
+        raise _RepoError("turn on GitHub in your profile first")
+    key = "github_all_" + hashlib.sha256(profile.github_token.encode()).hexdigest()
+    everything = cache.get(key)
+    if everything is None:
+        def page(number, size):
+            reply = http_requests.get(
+                "https://api.github.com/user/repos", timeout=15,
+                params={"per_page": size, "page": number, "sort": "pushed"},
+                headers={"Authorization": "token %s" % profile.github_token,
+                         "Accept": "application/vnd.github.v3+json"})
+            if not reply.ok:
+                raise _RepoError("GitHub answered with error %d" % reply.status_code)
+            return [{"name": r["name"], "http_url": r.get("clone_url", ""),
+                     "full_path": r["full_name"]} for r in reply.json()]
+        if not query:
+            return page(1, REPO_RECENT)
+        everything = []
+        for number in range(1, 21):
+            batch = page(number, 100)
+            everything += batch
+            if len(batch) < 100:
+                break
+        cache.set(key, everything, 300)
+    if not query:
+        return everything[:REPO_RECENT]
+    return [r for r in everything if query.lower() in r["full_path"].lower()]
 
 
 # =========================================================================

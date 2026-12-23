@@ -6,7 +6,7 @@
 {% include 'exams/problems.html' %}
 {% if not sign_in_ready %}<div class="alert alert-warning">Students cannot sign in yet.{% if can_manage %} <a href="{% url 'exams:sign_in_settings' exam_id=exam.pk %}">Set up GitLab sign-in</a>.{% endif %}</div>{% endif %}
 <dl class="facts">
-    <div><dt>Open</dt><dd>{{ exam.opens_at|date:"Y-m-d H:i" }} to {{ exam.closes_at|date:"Y-m-d H:i T" }}</dd></div>
+    <div><dt>Open</dt><dd>{{ exam.opens_at|date:"M j, H:i" }} to {{ exam.closes_at|date:"M j, H:i T" }}</dd></div>
     <div><dt>Time limit</dt><dd>{{ exam.duration_minutes }} minutes</dd></div>
     <div><dt>Monitoring</dt><dd>{{ active|join:", "|default:"None" }}</dd></div>
 </dl>
@@ -25,15 +25,15 @@
 <thead><tr><th scope="col">Student</th><th scope="col">Status</th><th scope="col" class="num">Score</th><th scope="col">Flags</th><th scope="col">Review</th><th scope="col">Attempts</th>{% if can_manage %}<th scope="col">Actions</th>{% endif %}</tr></thead><tbody>
 {% for row in rows %}<tr>
 <th scope="row">{{ row.student.email }}{% if row.hold %} <span class="badge badge-dark">On hold</span>{% endif %}{% if row.override %} <span class="status status-info">Adjusted</span>{% endif %}</th>
-<td>{% if row.attempts %}{% with last=row.attempts|last %}{{ last.status|capfirst }}{% endwith %}{% else %}<span class="text-muted">Not started</span>{% endif %}</td>
+<td class="text-nowrap">{% if row.attempts %}{% with last=row.attempts|last %}{{ last.status|capfirst }}{% endwith %}{% else %}<span class="text-muted">Not started</span>{% endif %}</td>
 <td class="num">{% if row.grade %}{{ row.grade.total }} of {{ row.grade.possible }}{% endif %}</td>
 <td>{% if row.counts.high %}<span class="badge sev-high">{{ row.counts.high }} high</span>{% endif %}
 {% if row.counts.medium %}<span class="badge sev-medium">{{ row.counts.medium }} medium</span>{% endif %}
 {% if row.counts.low %}<span class="badge sev-low">{{ row.counts.low }} low</span>{% endif %}</td>
 <td>{% if row.counts.open %}{{ row.counts.open }} not reviewed{% endif %}{% if row.counts.follow_up %} <span class="status status-info">{{ row.counts.follow_up }} to follow up</span>{% endif %}</td>
-<td>{% for a in row.attempts %}<a href="{% url 'exams:attempt' exam_id=exam.pk attempt_id=a.pk %}">Attempt {{ a.number }}<span class="sr-only"> of {{ row.student.email }}</span></a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+<td class="text-nowrap">{% for a in row.attempts %}<a href="{% url 'exams:attempt' exam_id=exam.pk attempt_id=a.pk %}">Attempt {{ a.number }}<span class="sr-only"> of {{ row.student.email }}</span></a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
 {% if can_manage %}<td><a href="{% url 'exams:override' exam_id=exam.pk student_id=row.student.pk %}">Adjust<span class="sr-only"> for {{ row.student.email }}</span></a></td>{% endif %}
 </tr>{% endfor %}</tbody></table></div>
 {% else %}<div class="empty"><p>This course has no students yet.{% if can_manage %} <a href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">Import students</a> so that they can sign in.{% endif %}</p></div>{% endif %}
-<p class="meta mt-4">{% if exam.media_delete_on != exam.delete_on %}Photos and clips are deleted after {{ exam.media_delete_on|date:"Y-m-d" }}. {% endif %}All records are deleted after {{ exam.delete_on|date:"Y-m-d" }}.</p>
+<p class="meta mt-4">{% if exam.media_delete_on != exam.delete_on %}Photos and clips are deleted after {{ exam.media_delete_on|date:"M j, Y" }}. {% endif %}All records are deleted after {{ exam.delete_on|date:"M j, Y" }}.</p>
 {% endblock %}

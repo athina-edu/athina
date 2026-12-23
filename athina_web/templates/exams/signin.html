@@ -4,5 +4,6 @@
 <h1>{{ exam.name }}</h1>
 <p>{{ exam.course.name }}</p>
 <p>Sign in to see the instructions. Nothing starts until you say so.</p>
+{% include 'recorder/_vpn.html' %}
 <form method="post">{% csrf_token %}<button class="button">Sign in with {{ host }}</button></form>
 {% endblock %}

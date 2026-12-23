@@ -7,7 +7,7 @@
     <h2>{{ students|length }} student{{ students|length|pluralize }}</h2>
     {% if can_manage %}<div class="actions">
         <a class="btn btn-outline-secondary" href="{% url 'assignments:student_add' course_id=course.pk %}">Add one student</a>
-        <a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">Import students</a>
+        <a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">{% icon 'upload' %}Import students</a>
     </div>{% endif %}
 </div>
 {% if students|length > 8 %}{% include 'ui/filter.html' with table='roster' what='a student' %}{% endif %}
@@ -33,7 +33,7 @@
 <div class="empty">
     <p>No students in this course yet. Paste a list of email addresses, or add students one at a time.</p>
     <div class="actions">
-        <a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">Import students</a>
+        <a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">{% icon 'upload' %}Import students</a>
         <a class="btn btn-outline-secondary" href="{% url 'assignments:student_add' course_id=course.pk %}">Add one student</a>
     </div>
 </div>

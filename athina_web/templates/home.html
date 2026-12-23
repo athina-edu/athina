@@ -1,10 +1,44 @@
-{% extends 'base.html' %}
-{% block title %}Welcome{% endblock %}
-{% block content %}
-<div class="narrow">
-<h1>Feedback on programming assignments</h1>
-<p>Athina tests the code students push to Git and sends each of them results they can still act on. Instructors and teaching assistants use this site to manage courses, assignments and quizzes.</p>
-<p><a class="btn btn-primary" href="{% url 'login' %}">Log in</a></p>
-<p class="hint">For an account, ask the person who runs this server. Students do not need one: use the link from your instructor.</p>
-</div>
+{% extends 'base.html' %}{% load ui %}
+{% block title %}Feedback for programming courses{% endblock %}
+{% block public %}
+<section class="hero"><div class="wrap">
+    <div>
+        <h1>Feedback while it still helps</h1>
+        <p>Athina runs your tests every time a student pushes code, and writes the result into their repository. They see what to fix before the deadline, not after it.</p>
+        <p class="actions mt-4"><a class="btn btn-gold" href="{% url 'login' %}">Log in as staff</a></p>
+        <p class="hint">Students do not need an account. Use the link from your instructor.</p>
+    </div>
+    <figure class="report">
+        <figcaption>Example of a report in a student's repository</figcaption>
+        <div class="report-body">
+            <div class="report-score"><span>SQL queries</span><span>80 of 100</span></div>
+            <div class="meter" aria-hidden="true"><i style="width:80%"></i></div>
+            <ul>
+                <li><span class="pass">{% icon 'check' %}</span><span>Lists every department</span><span class="sub">Passed</span></li>
+                <li><span class="pass">{% icon 'check' %}</span><span>Joins employees to departments</span><span class="sub">Passed</span></li>
+                <li><span class="fail">{% icon 'x' %}</span><span>Sorts by headcount<span class="sub">The right 9 rows, in the wrong order. Look at ORDER BY.</span></span><span class="sub">Failed</span></li>
+                <li><span class="pass">{% icon 'check' %}</span><span>Runs as fast as the reference</span><span class="sub">Passed</span></li>
+            </ul>
+        </div>
+    </figure>
+</div></section>
+<section class="band"><div class="wrap">
+    <h2>From push to feedback</h2>
+    <ol class="flow">
+        <li><h3>A student pushes code</h3><p>Each student or group has a Git repository, which Athina can create for you.</p></li>
+        <li><h3>Your tests run</h3><p>Every submission runs in its own container, with limits on time, memory and network.</p></li>
+        <li><h3>The report arrives</h3><p>Scores and hints appear in the repository. You see the whole class in one place.</p></li>
+    </ol>
+</div></section>
+<section class="band"><div class="wrap">
+    <h2>What you can run with it</h2>
+    <div class="features">
+        <div><span class="tile">{% icon 'file-code' %}</span><div><h3>Assignments in any language</h3><p>If you can test it from a script, Athina can grade it. You can correct any score by hand.</p></div></div>
+        <div><span class="tile tile-exam">{% icon 'clipboard-check' %}</span><div><h3>Quizzes and exams</h3><p>Timed, with question pools and extra time per student. You choose what is monitored.</p></div></div>
+        <div><span class="tile">{% icon 'users' %}</span><div><h3>Group work</h3><p>Arrange students into groups. Each group shares one repository and one report.</p></div></div>
+        <div><span class="tile">{% icon 'copy' %}</span><div><h3>Similarity checks</h3><p>See which submissions stand out from the rest of the class, as a reason to look closer.</p></div></div>
+        <div><span class="tile">{% icon 'message-square' %}</span><div><h3>Written hints</h3><p>Optionally, a language model of your choice explains what went wrong.</p></div></div>
+        <div><span class="tile">{% icon 'activity' %}</span><div><h3>Coding process</h3><p>Optionally, replay how code was written. Students know what is recorded.</p></div></div>
+    </div>
+</div></section>
 {% endblock %}

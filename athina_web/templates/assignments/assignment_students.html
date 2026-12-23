@@ -9,7 +9,7 @@
     <div class="actions">
         <a class="btn btn-outline-secondary" href="{% url 'assignments:assignment_gitlab_check' assignment_id=assignment.pk %}">Check GitLab accounts</a>
         {% if provisioned %}<a class="btn btn-outline-secondary" href="{% url 'assignments:assignment_notify_students' assignment_id=assignment.pk %}">Email students…</a>{% endif %}
-        {% if missing %}<a class="btn btn-primary" href="{% url 'assignments:assignment_provision_students' assignment_id=assignment.pk %}">Create missing repositories…</a>{% endif %}
+        {% if missing %}<a class="btn btn-primary" href="{% url 'assignments:assignment_provision_students' assignment_id=assignment.pk %}">{% icon 'folder-git-2' %}Create missing repositories…</a>{% endif %}
     </div>
     {% endif %}
 </div>
@@ -27,7 +27,7 @@
         <th scope="row">{{ row.student.email }}</th>
         <td>{{ row.student.gitlab_username|default:"Not set" }}</td>
         <td style="overflow-wrap:anywhere;min-width:14rem">{% if row.repo and row.repo.repository_url %}<a href="{{ row.repo.repository_url }}" target="_blank" rel="noopener">{{ row.repo.repository_url|cut:"https://" }}</a>{% else %}<span class="status status-warn">Missing</span>{% endif %}</td>
-        <td>{% if row.repo and row.repo.notified_at %}{{ row.repo.notified_at|date:"Y-m-d" }}{% else %}<span class="text-muted">No</span>{% endif %}</td>
+        <td>{% if row.repo and row.repo.notified_at %}{{ row.repo.notified_at|date:"M j" }}{% else %}<span class="text-muted">No</span>{% endif %}</td>
         {% if can_manage_students %}<td><a href="{% url 'assignments:assignment_repo_edit' assignment_id=assignment.pk student_id=row.student.pk %}">Edit<span class="sr-only"> repository of {{ row.student.email }}</span></a></td>{% endif %}
     </tr>
     {% endfor %}
@@ -36,7 +36,7 @@
 {% else %}
 <div class="empty">
     <p>Every student gets a repository for this assignment, but this course has no students yet.</p>
-    {% if can_manage_students %}<a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">Import students</a>{% endif %}
+    {% if can_manage_students %}<a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">{% icon 'upload' %}Import students</a>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

@@ -1,8 +1,14 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load ui %}
 {% block title %}{% if form.errors %}Error: {% endif %}Log in{% endblock %}
-{% block content %}
-<div class="w-medium login">
-<h1>Log in to Athina</h1>
+{% block public_action %}{% endblock %}
+{% block public_footer %}{% endblock %}
+{% block public %}
+<div class="login">
+<div class="login-art"><img class="owl" src="{% asset 'athinaweb/exams/brand/logo.svg' %}" alt=""><p>Feedback students can still act on.</p></div>
+<div class="login-form">
+<div>
+<h1>Log in</h1>
+{% include 'ui/messages.html' %}
 <form method="post">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
@@ -12,8 +18,8 @@
     <div class="field"><label for="id_password">Password</label>
         <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required></div>
     <div class="field field-check"><input type="checkbox" id="remember_me" name="remember_me" checked><div><label for="remember_me">Keep me logged in for 30 days</label></div></div>
-    <button class="btn btn-primary">Log in</button>
+    <button class="btn btn-primary w-100">Log in</button>
 </form>
 <p class="hint mt-4">Forgot your password? Ask the person who gave you this account to reset it. Students do not need an account: use the link from your instructor.</p>
-</div>
+</div></div></div>
 {% endblock %}

@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from django.utils import timezone
 from unittest import mock
+from unittest.mock import MagicMock, patch
 from datetime import datetime, timedelta, timezone as dt_timezone
 
 from athina_web.accounts.forms import TACreateForm, FacultyCreateForm
@@ -625,3 +626,59 @@ class TestStudentSignInApplication(TestCase):
         self.assertNotContains(self.client.get(self.url), 'gitlab_app_id')
         self.save('app-1', 's1')
         self.assertFalse(self.apps.exists())
+
+
+class TestRepositorySearch(TestCase):
+    """The repository picker: GitLab searches, so that no page fetches everything."""
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.user = User.objects.create_user('picker', password='x')
+        UserProfile.objects.update_or_create(user=self.user, defaults={
+            'role': 'faculty', 'gitlab_enabled': True, 'gitlab_url': 'gitlab.example.edu',
+            'gitlab_username': 'picker', 'gitlab_token': 't0k', 'github_enabled': True, 'github_token': 'gh'})
+        self.client.force_login(self.user)
+
+    def ask(self, count=1, **query):
+        projects = [{'name': 'sql-%d' % n, 'path_with_namespace': 'csci/sql-%d' % n, 'full_name': 'csci/sql-%d' % n,
+                     'http_url_to_repo': 'https://gitlab.example.edu/csci/sql-%d.git' % n} for n in range(count)]
+        with patch('athina_web.accounts.views.http_requests.get') as get:
+            get.return_value = MagicMock(ok=True, status_code=200, json=lambda: projects)
+            reply = self.client.get(reverse('accounts:gitlab_repos'), query).json()
+        return reply, get
+
+    def test_opening_asks_once_for_a_few_recent_ones(self):
+        reply, get = self.ask()
+        self.assertEqual(reply['repos'][0]['full_path'], 'csci/sql-0')
+        self.assertEqual(get.call_count, 1)
+        self.assertNotIn('search', get.call_args.kwargs['params'])
+
+    def test_three_letters_search_on_gitlab_in_one_request(self):
+        reply, get = self.ask(21, q='sql')
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(get.call_args.kwargs['params']['search'], 'sql')
+        self.assertEqual(len(reply['repos']), 20)
+        self.assertTrue(reply['more'])
+
+    def test_two_letters_ask_nobody(self):
+        reply, get = self.ask(q='sq')
+        get.assert_not_called()
+        self.assertEqual(reply['repos'], [])
+
+    def test_the_same_search_is_remembered_until_the_account_changes(self):
+        self.ask(q='sql')
+        self.ask(q='SQL')[1].assert_not_called()
+        UserProfile.objects.filter(user=self.user).update(gitlab_token='other')
+        self.ask(q='sql')[1].assert_called_once()
+
+    def test_github_list_is_searched_here(self):
+        self.assertEqual(len(self.ask(5, provider='github', q='sql-3')[0]['repos']), 1)
+        self.ask(provider='github', q='csci')[1].assert_not_called()
+
+    def test_failures_are_explained_and_not_remembered(self):
+        with patch('athina_web.accounts.views.http_requests.get') as get:
+            get.return_value = MagicMock(ok=False, status_code=401)
+            reply = self.client.get(reverse('accounts:gitlab_repos'), {'q': 'sql'}).json()
+        self.assertIn('401', reply['error'])
+        self.assertIsNone(self.ask(q='sql')[0]['error'])

@@ -1,0 +1,26 @@
+{% load ui %}<header class="sidebar"><div class="sidebar-inner">
+    <div class="side-top">
+        <a class="brand" href="{% url 'home' %}"><img src="{% asset 'athinaweb/exams/brand/logo.svg' %}" alt="">Athina</a>
+        <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="side-nav">{% icon 'menu' %}Menu</button>
+    </div>
+    <nav class="side-nav" id="side-nav" aria-label="Main">
+        <div class="side-scroll">
+        <ul>
+            <li><a href="{% url 'assignments:assignments' %}"{% if place == 'dashboard' %} aria-current="page"{% endif %}>{% icon 'layout-dashboard' %}<span>Dashboard</span></a></li>
+            {% if can_see_users %}<li><a href="{% url 'accounts:user_list' %}"{% if place == 'users' %} aria-current="page"{% endif %}>{% icon 'users' %}<span>Users</span></a></li>{% endif %}
+        </ul>
+        {% if courses %}
+        <p class="side-title">Courses</p>
+        <ul>{% for c in courses %}
+            <li><a href="{% url 'assignments:course_detail' course_id=c.pk %}"{% if c.pk == course.pk and not item %} aria-current="page"{% endif %}>{% icon 'book-open' %}<span>{{ c.name }}</span></a>
+            {% if c.pk == course.pk and work %}<ul class="side-sub">{% for w in work %}
+                <li><a href="{{ w.url }}"{% if w.key == item %} aria-current="page"{% endif %}>{% icon w.icon %}<span>{{ w.name }}</span></a></li>{% endfor %}</ul>{% endif %}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        </div>
+        <ul class="side-user">
+            <li><a href="{% url 'accounts:profile' %}"{% if place == 'profile' %} aria-current="page"{% endif %}><b class="avatar" aria-hidden="true">{% firstof user.first_name user.username as shown %}{{ shown|slice:":1" }}</b><span>{{ user.get_full_name|default:user.username }}<span class="sr-only">, your profile</span></span></a></li>
+            <li><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button>{% icon 'log-out' %}Log out</button></form></li>
+        </ul>
+    </nav>
+</div></header>

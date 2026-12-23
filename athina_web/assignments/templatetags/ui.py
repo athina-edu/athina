@@ -7,6 +7,10 @@ from django import template
 from django.conf import settings
 from django.templatetags.static import static
 from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.safestring import mark_safe
+
+from athina_web.assignments.icons import ICONS
 
 register = template.Library()
 
@@ -27,6 +31,50 @@ def asset(name):
     never combine a new page with an old cached style."""
     version = _version(name)
     return static(name) + ('?v=' + version if version else '')
+
+
+@register.simple_tag
+def icon(name):
+    """A line icon. Decorative: the words beside it carry the meaning."""
+    return format_html('<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">{}</svg>',
+                       mark_safe(ICONS[name]))
+
+
+@register.filter
+def percent(part, whole):
+    return round(100 * part / whole) if whole else 0
+
+
+@register.inclusion_tag('ui/side_nav.html', takes_context=True)
+def side_nav(context):
+    """The sidebar: every course, and the work inside the one being looked at."""
+    from athina_web.assignments.models import Assignment, Course
+    from athina_web.assignments.views import _get_visible_courses, _user_can_manage_courses
+    from athina_web.exams.models import Exam
+    request = context['request']
+    user, path = request.user, request.path
+    assignment, exam, course = (context.get(name) for name in ('assignment', 'exam', 'course'))
+    item = None
+    if isinstance(exam, Exam) and exam.pk:
+        item, course = 'exam-%d' % exam.pk, exam.course
+    elif isinstance(assignment, Assignment) and assignment.pk:
+        item, course = 'assignment-%d' % assignment.pk, assignment.course
+    work = []
+    if isinstance(course, Course) and course.pk:
+        work = [{'key': 'assignment-%d' % a.pk, 'name': a.name, 'icon': 'file-code',
+                 'url': reverse('assignments:assignment_view', args=[a.pk])}
+                for a in course.assignments.order_by('-active', 'name')]
+        work += [{'key': 'exam-%d' % e.pk, 'name': e.name, 'icon': 'clipboard-check',
+                  'url': reverse('exams:detail', args=[e.pk])} for e in course.exams.all()]
+    else:
+        course = None
+    place = ('users' if path.startswith('/accounts/users/') else
+             'profile' if path == reverse('accounts:profile') else
+             'dashboard' if path == reverse('assignments:assignments') else '')
+    return {'request': request, 'user': user, 'csrf_token': context.get('csrf_token'),
+            'courses': _get_visible_courses(user).order_by('name'), 'course': course,
+            'work': work, 'item': item, 'place': place,
+            'can_see_users': _user_can_manage_courses(user)}
 
 
 def _tab(key, label, name, **kwargs):

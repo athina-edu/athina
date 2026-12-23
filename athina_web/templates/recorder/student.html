@@ -10,7 +10,7 @@
   <a class="btn btn-outline-secondary btn-sm" href="{% url 'recorder:panel' assignment_id=assignment.pk %}">All students</a></div>
 </div>
 <dl class="facts">
-  <div><dt>GitLab account</dt><dd>{% if identity %}{{ identity.gitlab_username }}, since {{ identity.connected_at|date:"Y-m-d H:i" }}{% else %}Not connected{% endif %}</dd></div>
+  <div><dt>GitLab account</dt><dd>{% if identity %}{{ identity.gitlab_username }}, since {{ identity.connected_at|date:"M j, Y, H:i" }}{% else %}Not connected{% endif %}</dd></div>
   <div><dt>AI statement</dt><dd>{{ statement.get_choice_display|default:"None given" }}</dd></div>
   <div><dt>AI policy</dt><dd>{{ config.get_ai_policy_display }}</dd></div>
 </dl>
@@ -32,7 +32,7 @@
 
 {% if data.sessions %}
 <h2>Replay</h2>
-{% get_current_timezone as zone %}<div id="rec-replay" data-zone="{{ zone }}" data-events="{% url 'recorder:events' assignment_id=assignment.pk student_id=student.pk session_uuid='00000000-0000-0000-0000-000000000000' %}">
+{% get_current_timezone as zone %}<div class="panel" id="rec-replay" data-zone="{{ zone }}" data-events="{% url 'recorder:events' assignment_id=assignment.pk student_id=student.pk session_uuid='00000000-0000-0000-0000-000000000000' %}">
   <div class="form-inline mb-2">
     <label class="mr-2" for="rec-session">Session</label>
     <select id="rec-session" class="form-control form-control-sm mr-2">
@@ -51,8 +51,8 @@
     <span class="rec-key rec-k-type"></span>typing <span class="rec-key rec-k-paste"></span>paste
     <span class="rec-key rec-k-auto"></span>inserted in one step <span class="rec-key rec-k-disk"></span>changed outside the editor
     <span class="rec-key rec-k-cmd"></span>terminal or run <span class="rec-key rec-k-away"></span>VS Code not focused</p>
-  <div class="row"><div class="col-lg-7"><pre id="rec-code" class="rec-pane"></pre></div>
-  <div class="col-lg-5"><pre id="rec-log" class="rec-pane"></pre></div></div>
+  <div class="split"><pre id="rec-code" class="rec-pane"></pre>
+  <pre id="rec-log" class="rec-pane"></pre></div>
 </div>
 {% endif %}
 
@@ -71,7 +71,7 @@
 
 {% if can_manage %}
 <h2>Manage this recording</h2>
-<div class="manage">
+<div class="manage panel">
 <form method="post" action="{% url 'recorder:hold' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
   {% if hold %}<input type="hidden" name="action" value="release"><span>On hold, so it is not deleted.</span><button class="btn btn-outline-secondary btn-sm">Release the hold</button>
   {% else %}<input type="hidden" name="action" value="hold"><label class="m-0" for="hold-reason">Keep it for an open case. Reason</label><input class="form-control form-control-sm" id="hold-reason" name="reason" maxlength="300" required><button class="btn btn-outline-secondary btn-sm">Hold</button>{% endif %}
@@ -79,7 +79,7 @@
 {% if identity %}<div><details class="sure"><summary>Disconnect the GitLab account…</summary><form method="post" action="{% url 'recorder:disconnect' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
   <p>Recording stops until the student signs in again.</p><button class="btn btn-danger btn-sm">Disconnect</button></form></details></div>{% endif %}
 {% if not hold %}<div><details class="sure"><summary>Delete the recording…</summary><form method="post" action="{% url 'recorder:delete' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
-  <p>This cannot be undone. Records normally stay until {{ config.delete_on|date:"Y-m-d" }}.</p>
+  <p>This cannot be undone. Records normally stay until {{ config.delete_on|date:"M j, Y" }}.</p>
   <label><input type="checkbox" name="confirm" value="yes" required> I have checked the retention rules</label>
   <button class="btn btn-danger btn-sm">Delete recording</button></form></details></div>{% endif %}
 </div>{% endif %}

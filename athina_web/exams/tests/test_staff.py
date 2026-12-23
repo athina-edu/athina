@@ -376,3 +376,15 @@ class RetentionTests(StaffCase):
     def test_every_switch_is_explained(self):
         for name, switch in SWITCHES.items():
             self.assertTrue(switch.student_text and switch.help, name)
+
+
+class DashboardTests(ExamCase):
+    def test_students_who_submitted_are_counted_once_and_previews_never(self):
+        now = timezone.now()
+        for student, number in ((self.alice, 1), (self.alice, 2)):
+            Attempt.objects.create(exam=self.exam, student=student, number=number, started_at=now, submitted_at=now)
+        Attempt.objects.create(exam=self.exam, student=self.bob, started_at=now)
+        Attempt.objects.create(exam=self.exam, preview_by=self.faculty, started_at=now, submitted_at=now)
+        self.client.force_login(self.faculty)
+        for page in ('/assignments/', '/assignments/courses/%d/' % self.course.pk):
+            self.assertContains(self.client.get(page), '1 of 2 submitted')

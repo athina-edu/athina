@@ -2114,7 +2114,7 @@ class TestGroupBoardRendering(PerAssignmentRepoBase):
         """Columns wrap into a grid; only managers get the '+' tile."""
         html = self.client.get(reverse('assignments:assignment_groups',
                                        kwargs={'assignment_id': self.a1.pk})).content.decode()
-        self.assertIn('group-board', html)  # the grid itself is in base.css
+        self.assertIn('group-board', html)  # the grid itself is in athina.css
         # The tile's markup, not the script's getElementById string.
         self.assertIn('id="quick-add-group"', html)
 

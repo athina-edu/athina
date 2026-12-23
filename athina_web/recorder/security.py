@@ -25,7 +25,7 @@ def instructor_page(view):
 
 
 def standalone_page(view):
-    """Student sign-in pages: nothing external, no scripts at all.
+    """Student sign-in pages: nothing from other sites, no scripts at all.
 
     form-action is left out because browsers apply it to the redirect that
     follows the form, which goes to the course's GitLab.
@@ -34,6 +34,6 @@ def standalone_page(view):
     def wrapped(request, *args, **kwargs):
         request.csp_nonce = secrets.token_urlsafe(16)
         return _harden(view(request, *args, **kwargs), (
-            "default-src 'none'; style-src 'nonce-%s'; base-uri 'none'; frame-ancestors 'none'"
+            "default-src 'none'; style-src 'nonce-%s'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'"
             % request.csp_nonce))
     return wrapped

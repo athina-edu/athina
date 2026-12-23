@@ -4,10 +4,12 @@
 {% block head_addition %}<script src="{% asset 'athinaweb/grades.js' %}" defer></script>{% endblock %}
 {% block header %}{% assignment_header assignment 'grades' %}{% endblock %}
 {% block content %}
-<dl class="facts">
-    <div><dt>Due</dt><dd>{% if due_date %}{{ due_date|date:"Y-m-d H:i" }}{% else %}No due date{% endif %}</dd></div>
+<dl class="facts" id="grade-facts">
+    <div><dt>Due</dt><dd>{% if due_date %}{{ due_date|date:"M j, Y" }} <small>{{ due_date|date:"H:i" }}</small>{% else %}No due date{% endif %}</dd></div>
     {% if users_len %}
-    <div><dt>Graded</dt><dd id="graded-count">{{ status_counts.graded|default:0 }} of {{ users_len }}</dd></div>
+    <div><dt>Graded</dt><dd>{{ status_counts.graded|default:0 }} of {{ users_len }}<div class="meter" aria-hidden="true"><i style="width:{{ status_counts.graded|default:0|percent:users_len }}%"></i></div></dd></div>
+    <div><dt>Waiting for tests</dt><dd>{{ waiting_len }}</dd></div>
+    <div><dt>Average grade</dt><dd>{{ grade_mean|default_if_none:"None yet" }}{% if grade_median is not None %} <small>median {{ grade_median }}</small>{% endif %}</dd></div>
     {% if status_counts.none %}<div><dt>No repository</dt><dd>{{ status_counts.none }}</dd></div>{% endif %}
     {% endif %}
 </dl>
@@ -47,8 +49,8 @@
             {% elif row.3 == 'none' %}<span class="status status-bad">No repository</span>
             {% elif row.15 %}<span class="status status-warn">New commit, not tested</span>
             {% else %}<span class="status status-warn">Not graded</span>{% endif %}
-            {% if row.14 %}<span class="sub">Commit {{ row.14|as_utc|date:"Y-m-d H:i" }}</span>{% endif %}
-            {% if row.15 %}<span class="sub">Tested {{ row.15|as_utc|date:"Y-m-d H:i" }}</span>{% endif %}
+            {% if row.14 %}<span class="sub">Commit {{ row.14|as_utc|date:"M j, H:i" }}</span>{% endif %}
+            {% if row.15 %}<span class="sub">Tested {{ row.15|as_utc|date:"M j, H:i" }}</span>{% endif %}
         </td>
         <td class="num">{{ row.5|default_if_none:"–" }}</td>
         <td title="{{ row.18 }}">{% if row.9 %}{{ row.9 }}%
@@ -75,16 +77,12 @@
 </div>
 <p class="meta mt-3" id="refresh-note" hidden>New results appear here by themselves.</p>
 
-<div class="modal fade" id="guidanceModal" tabindex="-1" role="dialog" aria-labelledby="guidanceModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document"><div class="modal-content">
-        <div class="modal-header">
-            <h2 class="modal-title m-0" id="guidanceModalLabel">AI feedback</h2>
-            <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-        </div>
-        <div class="modal-body"><p class="hint">Written by a language model. It can be wrong.</p>
-            <div id="guidanceContent" style="white-space:pre-wrap"></div></div>
-    </div></div>
-</div>
+<dialog class="sheet" id="guidanceModal" aria-labelledby="guidanceModalLabel">
+    <div class="sheet-head"><h2 id="guidanceModalLabel">AI feedback</h2>
+        <form method="dialog"><button class="close" aria-label="Close"><span aria-hidden="true">&times;</span></button></form></div>
+    <div class="sheet-body"><p class="hint">Written by a language model. It can be wrong.</p>
+        <div id="guidanceContent" style="white-space:pre-wrap"></div></div>
+</dialog>
 {% else %}
 <div class="empty">
     <p>No submissions yet. Students appear here once they have a repository, and get a grade after they push code.</p>

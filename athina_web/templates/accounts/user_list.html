@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load ui %}
 {% block title %}Users{% endblock %}
 {% block content %}
 {% with is_admin=user.is_superuser|default:False role=user_profile.role %}
@@ -6,12 +6,12 @@
     <h1>Users</h1>
     <div class="actions">
         {% if is_admin or role == 'admin' %}
-        <a class="btn btn-outline-secondary" href="{% url 'accounts:create_user' %}?role=ta">New TA</a>
-        <a class="btn btn-primary" href="{% url 'accounts:create_user' %}">New faculty member</a>
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:create_user' %}?role=ta">{% icon 'plus' %}New TA</a>
+        <a class="btn btn-primary" href="{% url 'accounts:create_user' %}">{% icon 'plus' %}New faculty member</a>
         {% elif role == 'faculty' %}
         <a class="btn btn-outline-secondary" href="{% url 'accounts:assign_tas' %}">Choose my TAs</a>
         {% if users %}<a class="btn btn-outline-secondary" href="{% url 'accounts:ta_invite' %}">Email login details</a>{% endif %}
-        <a class="btn btn-primary" href="{% url 'accounts:create_user' %}">New TA</a>
+        <a class="btn btn-primary" href="{% url 'accounts:create_user' %}">{% icon 'plus' %}New TA</a>
         {% endif %}
     </div>
 </div>

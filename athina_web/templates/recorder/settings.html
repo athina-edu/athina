@@ -10,7 +10,7 @@
 <form method="post">{% csrf_token %}
   {% include 'ui/form_errors.html' %}
   {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
-  {% if config %}<p>With the saved settings, logs are deleted after <strong>{{ config.delete_on|date:"Y-m-d" }}</strong>.</p>{% endif %}
+  {% if config %}<p>With the saved settings, logs are deleted after <strong>{{ config.delete_on|date:"M j, Y" }}</strong>.</p>{% endif %}
   <h2>Student sign-in with GitLab</h2>
   <p>You do this once, for all your courses.</p>
   {% include 'exams/_gitlab_app.html' %}

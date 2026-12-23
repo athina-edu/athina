@@ -8,6 +8,7 @@
   <input type="hidden" name="c" value="{{ challenge }}">
   {% if missing %}<p class="error">Tick the box to continue.</p>{% endif %}
   <p><label><input type="checkbox" name="agree" value="yes"> I have read what is recorded.</label></p>
+  {% include 'recorder/_vpn.html' %}
   <button class="button">Sign in with {{ host }}</button>
 </form>
 {% endblock %}

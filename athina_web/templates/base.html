@@ -1,58 +1,45 @@
-{% load static ui %}<!DOCTYPE html>
+{% load ui %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Athina{% endblock %} · Athina</title>
     <!-- Everything is served from this site, so no other site sees who visits. -->
-    <link rel="stylesheet" href="{% static 'athinaweb/vendor/css/bootstrap.min.css' %}">
-    <link rel="stylesheet" href="{% asset 'athinaweb/base.css' %}">
+    <link rel="icon" href="{% asset 'athinaweb/exams/brand/logo.svg' %}" type="image/svg+xml">
+    <link rel="stylesheet" href="{% asset 'athinaweb/athina.css' %}">
     {% block late_styles %}{% endblock %}
-    <script src="{% static 'athinaweb/vendor/js/jquery-3.3.1.min.js' %}"></script>
-    <script src="{% static 'athinaweb/vendor/js/popper.min.js' %}"></script>
-    <script src="{% static 'athinaweb/vendor/js/bootstrap.min.js' %}"></script>
     <script src="{% asset 'athinaweb/site.js' %}" defer></script>
     {% block head_addition %}{% endblock %}
 </head>
+{% if user.is_authenticated %}
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
-<header class="site-header">
-    <nav class="navbar navbar-expand-md navbar-dark" aria-label="Main">
-        <a class="navbar-brand" href="{% url 'home' %}">Athina</a>
-        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#site-nav"
-                aria-controls="site-nav" aria-expanded="false">Menu</button>
-        <div class="collapse navbar-collapse" id="site-nav">
-            {% if user.is_authenticated %}
-            {% with path=request.path %}
-            <ul class="navbar-nav mr-auto">
-                <li class="nav-item"><a class="nav-link{% if path|slice:':13' == '/assignments/' or path|slice:':7' == '/exams/' or path|slice:':10' == '/recorder/' or path|slice:':13' == '/filemanager/' %} active{% endif %}" href="{% url 'assignments:assignments' %}">Courses</a></li>
-                {% if user.is_superuser or user.profile.role == 'admin' or user.profile.role == 'faculty' %}
-                <li class="nav-item"><a class="nav-link{% if path|slice:':16' == '/accounts/users/' %} active{% endif %}" href="{% url 'accounts:user_list' %}">Users</a></li>
-                {% endif %}
-            </ul>
-            <ul class="navbar-nav align-items-md-center">
-                <li class="nav-item"><a class="nav-link{% if path == '/accounts/profile/' %} active{% endif %}" href="{% url 'accounts:profile' %}">{{ user.username }}<span class="sr-only">, your profile</span></a></li>
-                <li class="nav-item"><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="nav-link btn btn-link">Log out</button></form></li>
-            </ul>
-            {% endwith %}
-            {% else %}
-            <ul class="navbar-nav ml-auto"><li class="nav-item"><a class="nav-link" href="{% url 'login' %}">Log in</a></li></ul>
-            {% endif %}
-        </div>
-    </nav>
-</header>
-<main id="main" class="page" tabindex="-1">
+<div class="app">
+{% side_nav %}
+<div class="app-main">
+<main id="main" tabindex="-1">
     {% block header %}{% endblock %}
-    {% block notices %}
-    {% for message in messages %}
-    <div class="alert alert-{% if message.level_tag == 'error' %}danger{% else %}{{ message.level_tag|default:'info' }}{% endif %} alert-dismissible" role="{% if message.level_tag == 'error' or message.level_tag == 'warning' %}alert{% else %}status{% endif %}">
-        {{ message }}
-        <button type="button" class="close" data-dismiss="alert" aria-label="Dismiss this message"><span aria-hidden="true">&times;</span></button>
-    </div>
-    {% endfor %}
-    {% endblock %}
+    <div class="page">
+    {% block notices %}{% include 'ui/messages.html' %}{% endblock %}
     {% block content %}{% endblock %}
+    </div>
 </main>
-<footer class="site-footer"><a href="{% url 'about' %}">About Athina</a></footer>
+<footer class="site-footer"><span>Athina</span><a href="{% url 'about' %}">About</a><a href="https://github.com/athina-edu/athina" rel="noopener">Source code</a></footer>
+</div>
+</div>
 </body>
+{% else %}
+<body class="public">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="public-bar">
+    <a class="brand" href="{% url 'home' %}"><img src="{% asset 'athinaweb/exams/brand/logo.svg' %}" alt="">Athina</a>
+    {% block public_action %}<a class="btn" href="{% url 'login' %}">Log in</a>{% endblock %}
+</header>
+<main id="main" tabindex="-1">{% block public %}<div class="meander" style="height:6rem;background-position:0 bottom"></div><div class="wrap" style="padding-block:2.5rem 4rem">{% include 'ui/messages.html' %}{% block public_content %}{% endblock %}</div>{% endblock %}</main>
+{% block public_footer %}<footer class="public-footer"><div class="wrap">
+    <a class="brand" href="{% url 'home' %}"><img src="{% asset 'athinaweb/exams/brand/logo.svg' %}" alt="">Athina</a>
+    <span><a href="{% url 'about' %}">About</a> &nbsp; <a href="https://github.com/athina-edu/athina" rel="noopener">Source code</a></span>
+</div></footer>{% endblock %}
+</body>
+{% endif %}
 </html>

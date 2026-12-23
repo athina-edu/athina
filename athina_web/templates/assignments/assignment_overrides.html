@@ -42,7 +42,7 @@
 
 <h2>Tell the student</h2>
 <p class="narrow">Sends the saved scores and notes to the student through {{ output_label }}. Save your changes first.</p>
-<form method="post" action="{% url 'assignments:assignment_overrides_post' assignment_id=assignment.pk user_id=user_id %}">
+<form class="bare" method="post" action="{% url 'assignments:assignment_overrides_post' assignment_id=assignment.pk user_id=user_id %}">
     {% csrf_token %}<button class="btn btn-outline-secondary" data-busy="Sending…">Send result to student</button>
 </form>
 {% endblock %}

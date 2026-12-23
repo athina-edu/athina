@@ -2,10 +2,11 @@
 {% block title %}Your profile{% endblock %}
 {% block head_addition %}<script src="{% asset 'athinaweb/profile.js' %}" defer></script>{% endblock %}
 {% block content %}
-<div class="narrow">
 <h1>Your profile</h1>
 <p class="meta">{{ user.username }}{% if user.email %}, {{ user.email }}{% endif %} · {{ user_profile.get_role_display }}</p>
-<nav class="mb-4" aria-label="On this page"><a href="#gitlab">GitLab</a> · <a href="#github">GitHub</a> · <a href="#ai">AI feedback</a> · <a href="#email">Email to students</a> · <a href="#dates">Dates</a> · <a href="#password">Password</a></nav>
+<div class="settings-layout">
+<nav class="settings-nav" aria-label="On this page"><a href="#gitlab">GitLab</a><a href="#github">GitHub</a><a href="#ai">AI feedback</a><a href="#email">Email to students</a><a href="#dates">Dates</a><a href="#password">Password</a></nav>
+<div>
 
 <form method="post" id="settings">
 {% csrf_token %}
@@ -105,7 +106,7 @@
 <div class="save-bar"><button class="btn btn-primary">Save profile</button></div>
 </form>
 
-<form method="post" id="password" class="section">
+<form method="post" id="password" class="section mt-5">
     {% csrf_token %}
     <input type="hidden" name="section" value="password">
     <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
@@ -119,5 +120,6 @@
         <input type="password" class="form-control w-medium" id="confirm_password" name="confirm_password" autocomplete="new-password" required></div>
     <button class="btn btn-outline-secondary">Change password</button>
 </form>
+</div>
 </div>
 {% endblock %}

@@ -21,7 +21,7 @@ bob@uni.edu, bobgit</pre>
     {% endwith %}
     <p>Students already in the course are not changed. Importing does not create repositories.</p>
     <div class="actions">
-        <button class="btn btn-primary">Import students</button>
+        <button class="btn btn-primary">{% icon 'upload' %}Import students</button>
         <a class="btn btn-outline-secondary" href="{% url 'assignments:student_list' course_id=course.pk %}">Cancel</a>
     </div>
 </form>

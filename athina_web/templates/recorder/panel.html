@@ -16,7 +16,7 @@
   <dl class="facts">
     <div><dt>Recording</dt><dd>{% if config.accepting %}<span class="status status-good">On</span>{% else %}<span class="status status-quiet">Off</span>{% endif %}</dd></div>
     <div><dt>AI policy</dt><dd>{{ config.get_ai_policy_display }}</dd></div>
-    <div><dt>Logs deleted after</dt><dd>{{ config.delete_on|date:"Y-m-d" }}</dd></div>
+    <div><dt>Logs deleted after</dt><dd>{{ config.delete_on|date:"M j, Y" }}</dd></div>
   </dl>
   <p class="narrow">Use flags to decide whom to talk to. High, medium and low say how sure Athina is that the event happened, not how likely
   cheating is. Thresholds are untested guesses during the beta.</p>

@@ -20,6 +20,7 @@
 <noscript><p class="error">This exam needs JavaScript.</p></noscript>
 
 <section id="lobby">
+  <p class="brand"><img src="{% exam_asset 'brand/logo.svg' %}" alt="">Athina</p>
   <h1>{{ exam.name }}</h1>
   <p>{{ exam.course.name }}{% if visitor.preview %} · <strong>Preview: nothing here counts</strong>{% else %} · signed in as {{ visitor.student.email }}{% endif %}</p>
   {% if not visitor.preview %}{% include 'exams/real.html' %}{% endif %}

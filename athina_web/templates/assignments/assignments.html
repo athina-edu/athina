@@ -1,42 +1,51 @@
-{% extends 'base.html' %}
-{% block title %}Courses{% endblock %}
+{% extends 'base.html' %}{% load ui %}
+{% block title %}Dashboard{% endblock %}
 {% block content %}
 <div class="head-row">
-    <h1>Courses</h1>
-    {% if can_manage %}<div class="actions">
-        {% if courses %}<a class="btn btn-outline-secondary" href="{% url 'assignments:course_create' %}">New course</a>
-        <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}">New assignment</a>{% endif %}
+    <h1>Dashboard</h1>
+    {% if can_manage and courses %}<div class="actions">
+        <a class="btn btn-outline-secondary" href="{% url 'assignments:course_create' %}">{% icon 'plus' %}New course</a>
+        <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}">{% icon 'plus' %}New assignment</a>
     </div>{% endif %}
 </div>
-
+{% if courses or unassigned %}
+<dl class="facts facts-big">
+    <div><dt>Students</dt><dd>{{ totals.students }}</dd></div>
+    <div><dt>Active assignments</dt><dd>{{ totals.active }}</dd></div>
+    <div><dt>Submissions waiting for tests</dt><dd>{{ totals.waiting }}</dd></div>
+    <div><dt>Quizzes and exams open now</dt><dd>{{ totals.open_exams }}</dd></div>
+</dl>
+{% endif %}
 {% for course in courses %}
-<section class="section" aria-labelledby="course-{{ course.pk }}">
-    <div class="head-row mb-1">
+<section class="section course" aria-labelledby="course-{{ course.pk }}">
+    <header>
         <h2 id="course-{{ course.pk }}"><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></h2>
-        <a href="{% url 'assignments:student_list' course_id=course.pk %}">{{ course.student_count }} student{{ course.student_count|pluralize }}<span class="sr-only"> in {{ course.name }}</span></a>
-    </div>
+        <div class="course-links">
+            <a href="{% url 'assignments:student_list' course_id=course.pk %}">{% icon 'users' %}{{ course.student_count }} student{{ course.student_count|pluralize }}<span class="sr-only"> in {{ course.name }}</span></a>
+            {% if can_manage %}<a href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">{% icon 'plus' %}Assignment<span class="sr-only"> in {{ course.name }}</span></a>
+            <a href="{% url 'exams:create' course_id=course.pk %}">{% icon 'plus' %}Quiz or exam<span class="sr-only"> in {{ course.name }}</span></a>{% endif %}
+        </div>
+    </header>
     {% if course.assignments.all or course.exams.all %}
-    {% include 'assignments/_assignment_table.html' with assignments=course.assignments.all exams=course.exams.all %}
-    {% else %}
-    <p class="meta">No assignments yet.{% if can_manage %} <a href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">Create the first one</a>.{% endif %}</p>
-    {% endif %}
+    {% include 'assignments/_assignment_table.html' with assignments=course.assignments.all exams=course.exams.all student_count=course.student_count %}
+    {% else %}<p class="none">Nothing in this course yet.</p>{% endif %}
 </section>
 {% endfor %}
-
 {% if unassigned %}
-<section class="section" aria-labelledby="no-course">
-    <h2 id="no-course">Not in a course</h2>
+<section class="section course" aria-labelledby="no-course">
+    <header><h2 id="no-course">Not in a course</h2></header>
     {% include 'assignments/_assignment_table.html' with assignments=unassigned exams=None %}
 </section>
 {% endif %}
-
 {% if not courses and not unassigned %}
 <div class="empty">
     {% if can_manage %}
-    <p>A course holds your students, their assignments, and quizzes. Create one to begin.</p>
-    <a class="btn btn-primary" href="{% url 'assignments:course_create' %}">New course</a>
+    <h2 class="mt-0">Create your first course</h2>
+    <p>A course holds your students, their assignments, and quizzes.</p>
+    <a class="btn btn-primary" href="{% url 'assignments:course_create' %}">{% icon 'plus' %}New course</a>
     {% else %}
-    <p>You have no courses yet. An instructor can add you to theirs as a teaching assistant.</p>
+    <h2 class="mt-0">No courses yet</h2>
+    <p>An instructor can add you to theirs as a teaching assistant.</p>
     {% endif %}
 </div>
 {% endif %}

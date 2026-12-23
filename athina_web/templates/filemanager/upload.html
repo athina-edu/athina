@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load ui %}
 {% block title %}Upload files{% endblock %}
 {% block content %}
 <div class="narrow">
@@ -7,7 +7,7 @@
     {% csrf_token %}
     {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
     <div class="actions">
-        <button class="btn btn-primary" data-busy="Uploading…">Upload</button>
+        <button class="btn btn-primary" data-busy="Uploading…">{% icon 'upload' %}Upload</button>
         <a class="btn btn-outline-secondary" href="{% if inner_path %}{% url 'filemanager:index' inner_path=inner_path_hyphened %}{% else %}{% url 'filemanager:index' %}{% endif %}">Cancel</a>
     </div>
 </form>

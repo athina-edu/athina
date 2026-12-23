@@ -10,7 +10,7 @@ def exam_page(view):
     @functools.wraps(view)
     def wrapped(request, *args, **kwargs):
         response = _harden(view(request, *args, **kwargs), (
-            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; "
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; "
             "img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; "
             "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"))
         response['Permissions-Policy'] = ('camera=(self), display-capture=(self), '

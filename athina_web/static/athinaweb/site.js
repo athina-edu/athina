@@ -83,6 +83,36 @@
         update();
     });
 
+    // Phones show each table row as a small card, so every cell needs its column's name.
+    function label() {
+        document.querySelectorAll('.table-responsive > .table').forEach(function (table) {
+            var names = [].map.call(table.querySelectorAll('thead th'), function (th) { return th.textContent.trim(); });
+            if (!names.length) { return; }
+            table.classList.add('is-labelled');
+            table.querySelectorAll('tbody tr').forEach(function (row) {
+                [].forEach.call(row.cells, function (cell, i) {
+                    cell.dataset.label = names[i] || '';
+                    cell.classList.toggle('is-blank', !cell.textContent.trim() && !cell.querySelector('input, img, video'));
+                });
+            });
+        });
+    }
+    label();
+    document.addEventListener('rows-changed', label);
+
+    // The sidebar folds away on small screens.
+    var toggle = document.querySelector('.menu-toggle');
+    if (toggle) {
+        toggle.addEventListener('click', function () {
+            var open = document.getElementById('side-nav').classList.toggle('is-open');
+            toggle.setAttribute('aria-expanded', open);
+        });
+    }
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-dismiss]');
+        if (button) { button.closest('.alert').remove(); }
+    });
+
     // Put the cursor in the first field that has an error.
     var wrong = document.querySelector('.has-error .form-control');
     if (wrong) { wrong.focus(); }

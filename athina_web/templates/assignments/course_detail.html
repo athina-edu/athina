@@ -2,20 +2,22 @@
 {% block title %}{{ course.name }}{% endblock %}
 {% block header %}{% course_header course 'overview' %}{% endblock %}
 {% block content %}
-{% if can_manage and assignments or can_manage and exams %}
-<div class="actions mb-4">
-    <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">New assignment</a>
-    <a class="btn btn-outline-secondary" href="{% url 'exams:create' course_id=course.pk %}">New quiz or exam</a>
-</div>
-{% endif %}
 {% if assignments or exams %}
+<div class="head-row">
+    <h2>Assignments, quizzes and exams</h2>
+    {% if can_manage %}<div class="actions">
+        <a class="btn btn-outline-secondary" href="{% url 'exams:create' course_id=course.pk %}">{% icon 'plus' %}New quiz or exam</a>
+        <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">{% icon 'plus' %}New assignment</a>
+    </div>{% endif %}
+</div>
 {% include 'assignments/_assignment_table.html' %}
 {% else %}
 <div class="empty">
-    <p>This course has no assignments yet.</p>
+    <h2 class="mt-0">Nothing here yet</h2>
+    <p>{% if can_manage %}Create the first assignment, or a quiz.{% else %}The instructor has not added any assignments.{% endif %}</p>
     {% if can_manage %}<div class="actions">
-        <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">New assignment</a>
-        <a class="btn btn-outline-secondary" href="{% url 'exams:create' course_id=course.pk %}">New quiz or exam</a>
+        <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">{% icon 'plus' %}New assignment</a>
+        <a class="btn btn-outline-secondary" href="{% url 'exams:create' course_id=course.pk %}">{% icon 'plus' %}New quiz or exam</a>
     </div>{% endif %}
 </div>
 {% endif %}

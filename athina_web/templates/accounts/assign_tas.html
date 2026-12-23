@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load ui %}
 {% block title %}Choose your teaching assistants{% endblock %}
 {% block header %}{% include 'accounts/_crumbs.html' %}{% endblock %}
 {% block content %}
@@ -17,7 +17,7 @@
 </form>
 {% else %}
 <p>No teaching assistant has an account yet.</p>
-<a class="btn btn-primary" href="{% url 'accounts:create_user' %}">New TA</a>
+<a class="btn btn-primary" href="{% url 'accounts:create_user' %}">{% icon 'plus' %}New TA</a>
 {% endif %}
 </div>
 {% endblock %}

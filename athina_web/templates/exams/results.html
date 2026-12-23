@@ -4,6 +4,7 @@
 <title>Results: {{ exam.name }}</title>
 <link rel="stylesheet" href="{% exam_asset 'exam.css' %}"></head>
 <body><main>
+<p class="brand"><img src="{% exam_asset 'brand/logo.svg' %}" alt="">Athina</p>
 <h1>Results: {{ exam.name }}</h1>
 {% for attempt, grade in attempts %}
 <h2>Attempt {{ attempt.number }}: {{ grade.total }} of {{ grade.possible }} points</h2>

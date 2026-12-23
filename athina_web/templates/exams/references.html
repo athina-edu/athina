@@ -11,7 +11,7 @@
 <input class="form-control-file" id="photos" type="file" name="photos" accept="image/jpeg,image/png,image/webp" aria-describedby="photos-hint" multiple required></div>
 <div class="field"><label for="student">Student <span class="optional">(only when uploading one photo with another name)</span></label>
 <select class="form-control w-medium" id="student" name="student"><option value="">Use the file names</option>{% for s in students %}<option value="{{ s.pk }}">{{ s.email }}</option>{% endfor %}</select></div>
-<button class="btn btn-primary" data-busy="Uploading…">Upload photos</button></form>{% endif %}
+<button class="btn btn-primary" data-busy="Uploading…">{% icon 'upload' %}Upload photos</button></form>{% endif %}
 <div class="shots">{% for s in students %}<figure>
 {% if s.exam_reference %}<img loading="lazy" src="{% url 'exams:reference_picture' exam_id=exam.pk student_id=s.pk %}" alt="Reference photo of {{ s.email }}">{% endif %}
 <figcaption>{{ s.email }}{% if not s.exam_reference %}<br><span class="status status-quiet">No photo</span>{% elif can_manage %}<form method="post">{% csrf_token %}<button class="btn-text danger" name="remove" value="{{ s.pk }}">Remove<span class="sr-only"> the photo of {{ s.email }}</span></button></form>{% endif %}</figcaption></figure>{% empty %}<p>No students in this course yet.</p>{% endfor %}</div>

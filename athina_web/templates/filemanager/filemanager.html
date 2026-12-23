@@ -11,7 +11,7 @@
     {% for result in results %}
     <tr>
         <th scope="row" class="dir-listing {{ result.isfile|yesno:'isfile,isdir,' }}"><a href="{% if result.isfile %}{% url 'filemanager:view_file' inner_path=result.path %}{% else %}{% url 'filemanager:index' inner_path=result.path %}{% endif %}">{% if result.name == '..' %}Up one folder{% else %}{{ result.name }}{% if not result.isfile %}/{% endif %}{% endif %}</a></th>
-        <td>{{ result.date_modified|date:"Y-m-d H:i" }}</td>
+        <td>{{ result.date_modified|date:"M j, Y, H:i" }}</td>
     </tr>
     {% endfor %}
     </tbody>

@@ -27,7 +27,7 @@
             {% include 'ui/compose.html' %}
             <div class="field field-check"><input type="checkbox" id="save_as_default" name="save_as_default" checked><div><label for="save_as_default">Save this message for next time</label></div></div>
             <div class="actions">
-                <button class="btn btn-primary" data-busy="Sending…"{% if not has_email_config %} disabled{% endif %}>Send to selected students</button>
+                <button class="btn btn-primary" data-busy="Sending…"{% if not has_email_config %} disabled{% endif %}>{% icon 'mail' %}Send to selected students</button>
                 <a class="btn btn-outline-secondary" href="{% url 'assignments:assignment_gitlab_check' assignment_id=assignment.pk %}">Cancel</a>
             </div>
         </div>

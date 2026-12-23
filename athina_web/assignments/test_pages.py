@@ -2,7 +2,7 @@
 from unittest import mock
 
 from django.contrib.auth.models import User
-from django.test import override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from athina_web.accounts.models import UserProfile
@@ -98,3 +98,25 @@ class AccountPageTests(PerAssignmentRepoBase):
         self.assertTrue(User.objects.filter(pk=self.faculty.pk).exists())
         self.client.post(url)
         self.assertFalse(User.objects.filter(pk=self.faculty.pk).exists())
+
+
+class TestDashboardProgress(TestCase):
+    def test_grading_status(self):
+        from datetime import datetime
+        from athina_web.assignments.views import _grading_status as status
+        early, late = datetime(2026, 1, 1), datetime(2026, 1, 2)
+        self.assertEqual(status(None, None, 0, None, None), 'none')
+        self.assertEqual(status('u', None, 1, early, late), 'running')
+        self.assertEqual(status('u', 90, 0, early, late), 'graded')
+        self.assertEqual(status('u', 90, 0, late, early), 'waiting')
+        self.assertEqual(status('u', None, 0, None, None), 'waiting')
+
+    def test_database_failure_leaves_the_page_usable(self):
+        from types import SimpleNamespace
+        from athina_web.assignments import views
+        work = SimpleNamespace(pk=1, course_id=1)
+        with mock.patch.object(views, '_read_yaml_ids', return_value=(1, 1)), \
+                mock.patch.object(views, 'connect_to_db', side_effect=OSError('down')):
+            views._add_progress([work])
+        self.assertIsNone(work.progress)
+        self.assertIsNone(work.due_date)

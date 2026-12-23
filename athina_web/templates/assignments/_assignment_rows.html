@@ -1,16 +1,21 @@
-{% comment %}Rows of assignments, then quizzes and exams.{% endcomment %}
+{% load ui %}{% comment %}Rows of assignments, then quizzes and exams.{% endcomment %}
 {% for assignment in assignments %}
 <tr>
-    <th scope="row"><a href="{% url 'assignments:assignment_view' assignment_id=assignment.pk %}">{{ assignment.name }}</a></th>
-    <td>Assignment{% if assignment.is_group_assignment %}, groups{% endif %}</td>
+    <th scope="row"><div class="work-name"><span class="tile{% if not assignment.active %} tile-off{% endif %}">{% icon 'file-code' %}</span>
+        <div><a href="{% url 'assignments:assignment_view' assignment_id=assignment.pk %}">{{ assignment.name }}</a>
+        <span class="sub">{% if assignment.is_group_assignment %}Group assignment{% else %}Assignment{% endif %}</span></div></div></th>
+    <td>{% if assignment.due_date %}Due {{ assignment.due_date|date:"M j, Y" }}<span class="sub">{{ assignment.due_date|date:"H:i" }}</span>{% else %}<span class="text-muted">No due date</span>{% endif %}</td>
+    <td>{% with p=assignment.progress %}{% if p %}{{ p.graded }} of {{ p.total }} graded<div class="meter" aria-hidden="true"><i style="width:{{ p.graded|percent:p.total }}%"></i></div>{% if p.mean is not None %}<span class="sub">Average {{ p.mean }}</span>{% endif %}{% else %}<span class="text-muted">No submissions yet</span>{% endif %}{% endwith %}</td>
     <td>{% if assignment.active %}<span class="status status-good">Active</span>{% else %}<span class="status status-quiet">Inactive</span>{% endif %}</td>
 </tr>
 {% endfor %}
 {% for exam in exams %}
 <tr>
-    <th scope="row"><a href="{% url 'exams:detail' exam_id=exam.pk %}">{{ exam.name }}</a></th>
-    <td>{{ exam.get_kind_display }}</td>
-    <td>{% if not exam.published %}<span class="status status-quiet">Draft</span>{% elif exam.is_open %}<span class="status status-good">Open</span>{% else %}<span class="status status-quiet">Not open now</span>{% endif %}
-        <span class="sub">{{ exam.opens_at|date:"Y-m-d H:i" }} to {{ exam.closes_at|date:"Y-m-d H:i" }}</span></td>
+    <th scope="row"><div class="work-name"><span class="tile tile-exam">{% icon 'clipboard-check' %}</span>
+        <div><a href="{% url 'exams:detail' exam_id=exam.pk %}">{{ exam.name }}</a>
+        <span class="sub">{{ exam.get_kind_display }}, {{ exam.duration_minutes }} minutes</span></div></div></th>
+    <td>{{ exam.opens_at|date:"M j, H:i" }}<span class="sub">to {{ exam.closes_at|date:"M j, H:i" }}</span></td>
+    <td>{% if exam.published and student_count %}{{ exam.submitted }} of {{ student_count }} submitted<div class="meter" aria-hidden="true"><i style="width:{{ exam.submitted|percent:student_count }}%"></i></div>{% endif %}</td>
+    <td>{% if not exam.published %}<span class="status status-quiet">Draft</span>{% elif exam.is_open %}<span class="status status-good">Open</span>{% else %}<span class="status status-quiet">Not open now</span>{% endif %}</td>
 </tr>
 {% endfor %}

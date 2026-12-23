@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.http import Http404
 from django.http import HttpResponse
 from django.http import JsonResponse
@@ -478,7 +478,13 @@ def index(request):
     assignments(request)
 
 
-@login_required
+def _exams_with_progress():
+    """Quizzes and exams, each with the number of students who handed it in."""
+    from athina_web.exams.models import Exam
+    return Exam.objects.annotate(submitted=Count('attempts__student', distinct=True, filter=Q(
+        attempts__submitted_at__isnull=False)))
+
+
 @login_required
 def assignments(request):
     """The Courses page: every course with its assignments, quizzes and exams.
@@ -486,11 +492,21 @@ def assignments(request):
     courses = (_get_visible_courses(request.user).order_by('name')
                .annotate(student_count=Count('students'))
                .prefetch_related(Prefetch('assignments', Assignment.objects.order_by('-active', 'name')),
-                                 'exams'))
+                                 Prefetch('exams', _exams_with_progress())))
     unassigned = Assignment.objects.filter(owner=request.user.id, course__isnull=True).order_by('-active', 'name')
+    courses, unassigned = list(courses), list(unassigned)
+    work = [a for course in courses for a in course.assignments.all()] + unassigned
+    _add_progress(work)
+    exams = [exam for course in courses for exam in course.exams.all()]
     return render(request, 'assignments/assignments.html', {
         "courses": courses,
         "unassigned": unassigned,
+        "totals": {
+            "students": sum(course.student_count for course in courses),
+            "active": sum(a.active for a in work),
+            "waiting": sum(a.progress['waiting'] for a in work if a.progress),
+            "open_exams": sum(exam.is_open for exam in exams),
+        },
         "can_manage": _user_can_manage_courses(request.user),
     })
 
@@ -632,6 +648,61 @@ def assignment_log(request, assignment_id):
         return redirect('filemanager:view_file', inner_path="%s%s%s" % (assignment.name, "|", latest_file))
 
 
+def _grading_status(repo, grade, forced, committed, graded):
+    """'none' (no repository), 'running', 'graded' or 'waiting'."""
+    if not repo and grade is None:
+        return 'none'
+    if forced == 1:
+        return 'running'
+    return 'graded' if committed and graded and committed < graded else 'waiting'
+
+
+def _add_progress(assignments):
+    """Give each assignment `progress` (how far grading is) and `due_date`, for
+    the dashboard. Both stay None when the grading database has nothing or does
+    not answer: the page is still useful without them."""
+    by_ids = {}
+    for assignment in assignments:
+        assignment.progress = assignment.due_date = None
+        by_ids[tuple(str(i) for i in _read_yaml_ids(assignment))] = assignment
+    if not by_ids:
+        return
+    found = {}
+    try:
+        conn = connect_to_db()
+        try:
+            cur = conn.cursor()
+            pairs = '(' + ' OR '.join(['(course_id = %s AND assignment_id = %s)'] * len(by_ids)) + ')'
+            ids = [i for pair in by_ids for i in pair]
+            cur.execute('SELECT course_id, assignment_id, secondary_id, repository_url, last_grade, force_test, '
+                        'commit_date, last_graded FROM users WHERE ' + pairs, ids)
+            for row in cur.fetchall():
+                found.setdefault((str(row[0]), str(row[1])), []).append(row[2:])
+            cur.execute("SELECT course_id, assignment_id, variable_value FROM assignmentdata WHERE "
+                        "variable = 'due_date' AND " + pairs, ids)
+            due = {(str(row[0]), str(row[1])): row[2] for row in cur.fetchall()}
+        finally:
+            conn.close()
+        rosters = {}
+        for pair, assignment in by_ids.items():
+            rows = found.get(pair, [])
+            if assignment.course_id and pair == (str(assignment.course_id), str(assignment.pk)):
+                # Same rule as the grades page: people who left the course do not count.
+                if assignment.course_id not in rosters:
+                    rosters[assignment.course_id] = {e.lower() for e in Student.objects.filter(
+                        course_id=assignment.course_id).values_list('email', flat=True)}
+                rows = [row for row in rows if (row[0] or '').lower() in rosters[assignment.course_id]]
+            states = Counter(_grading_status(*row[1:]) for row in rows)
+            grades = [int(row[2]) for row in rows if row[2] not in (None, '')]
+            if rows:
+                assignment.progress = {
+                    'graded': states['graded'], 'waiting': states['waiting'] + states['running'],
+                    'total': len(rows), 'mean': round(sum(grades) / len(grades)) if grades else None}
+            assignment.due_date = _parse_due_date(due.get(pair))
+    except Exception as error:
+        logging.getLogger('athina_web').warning("No grading progress for the dashboard: %s", error)
+
+
 def _plagiarism_baseline(max_values):
     """Mean/stdev of this assignment's own students' max-similarity scores.
 
@@ -750,14 +821,7 @@ def assignment_view(request, assignment_id):
 
         users = []
         for user in rows:
-            if not user[3] and user[6] is None:
-                status = "none"
-            elif user[10] == 1:
-                status = "running"
-            elif user[4] < user[5]:
-                status = "graded"
-            else:
-                status = "waiting"
+            status = _grading_status(user[3], user[6], user[10], user[4], user[5])
             repo_url = user[3] or ''
             issues_url = _repo_url_to_issues_url(repo_url, _get_owner_gitlab_host(assignment)) if assignment.output_method == 'gitlab_issues' else ''
             repo_web_url = _repo_url_to_web_url(repo_url)
@@ -797,8 +861,12 @@ def assignment_view(request, assignment_id):
             "due_date": _get_assignment_due_date(course_id_val, assignment_id_val),
         })
 
+    grades = [int(row[5]) for row in users if row[5] not in (None, '')]
     return render(request, 'assignments/assignment_view.html', {"users": users, "users_len": len(users),
-                                                                "status_counts": Counter(row[3] for row in users),
+                                                                "status_counts": (counts := Counter(row[3] for row in users)),
+                                                                "waiting_len": counts['waiting'] + counts['running'],
+                                                                "grade_mean": round(statistics.mean(grades)) if grades else None,
+                                                                "grade_median": round(statistics.median(grades)) if grades else None,
                                                                 "assignment": assignment, "plagiarism_report": plagiarism_report,
                                                                 "plagiarism_mean": mean_sim,
                                                                 "plagiarism_std": std_sim,
@@ -969,10 +1037,14 @@ def _get_assignment_due_date(course_id, assignment_id):
         row = cur.fetchone()
     finally:
         conn.close()
-    if not row or not row[0]:
+    return _parse_due_date(row[0] if row else None)
+
+
+def _parse_due_date(text):
+    if not text:
         return None
     try:
-        parsed = dateutil.parser.parse(row[0])
+        parsed = dateutil.parser.parse(text)
     except (ValueError, TypeError):
         return None
     # The engine's "no deadline" representation is a year-1 sentinel; rendering
@@ -1339,7 +1411,8 @@ def course_detail(request, course_id):
     course = get_object_or_404(Course, pk=course_id)
     if not _user_can_access_course(request.user, course):
         raise Http404
-    assignments_list = course.assignments.all().order_by('-active', 'name')
+    assignments_list = list(course.assignments.all().order_by('-active', 'name'))
+    _add_progress(assignments_list)
     students = course.students.all().order_by('email')
 
     # Check if this course uses Canvas or not (by inspecting assignment YAML configs)
@@ -1359,7 +1432,7 @@ def course_detail(request, course_id):
     return render(request, 'assignments/course_detail.html', {
         "course": course,
         "assignments": assignments_list,
-        "exams": course.exams.all(),
+        "exams": _exams_with_progress().filter(course=course),
         "student_count": students.count(),
         "has_canvas": has_canvas,
         # can_manage gates course/assignment actions; can_manage_students gates

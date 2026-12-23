@@ -1,23 +1,30 @@
-<!DOCTYPE html>
+{% load ui %}<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Athina recorder{% endblock %}</title>
+<link rel="icon" href="{% asset 'athinaweb/exams/brand/logo.svg' %}" type="image/svg+xml">
+{# Students can load only the exams/ folder, so this page brings its own style. #}
 <style nonce="{{ nonce }}">
-body{font:17px/1.55 system-ui,sans-serif;margin:0;color:#1c2430;background:#fff}
-main{max-width:40rem;margin:0 auto;padding:1.5rem 1.25rem 3rem}
-.brand{background:#10233c;color:#fff;font-weight:700;padding:.7rem 1.25rem}
-h1{font-size:1.6rem;line-height:1.25;overflow-wrap:anywhere}h2{font-size:1.2rem;margin-top:2rem}
-a{color:#0b5394}li{margin-bottom:.4rem}
-code,.code{font-family:ui-monospace,monospace;font-size:.9em;background:#f5f7f9;padding:.1em .3em;border-radius:3px;overflow-wrap:anywhere}
-.code{display:block;padding:.6em;user-select:all}
-.button{display:inline-block;background:#0b5394;color:#fff;border:0;border-radius:4px;padding:.65em 1.2em;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
-.button:hover{background:#083d6e}
-input[type=checkbox]{width:1.15em;height:1.15em;vertical-align:-.15em}
-:focus-visible{outline:3px solid #b35c00;outline-offset:2px}
-.error{color:#a71d2a;font-weight:600}
+@font-face{font-family:"Figtree";src:url("{% asset 'athinaweb/exams/brand/sans-latin-ext.woff2' %}") format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF}
+@font-face{font-family:"Figtree";src:url("{% asset 'athinaweb/exams/brand/sans-latin.woff2' %}") format("woff2");font-weight:300 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215}
+*{box-sizing:border-box}
+body{font:1.0625rem/1.55 "Figtree",system-ui,sans-serif;margin:0;min-height:100vh;color:#16203a;background:linear-gradient(#0f1a36 17rem,#f3f5fa 0)}
+.brand{display:flex;align-items:center;justify-content:center;gap:.65rem;color:#fff;font-weight:800;font-size:1.5rem;letter-spacing:-.02em;padding:2.25rem 1rem 1.6rem}
+.brand img{width:2.4rem;height:2.4rem}
+main{position:relative;width:min(42rem,100% - 2rem);margin:0 auto 3rem;padding:3.4rem clamp(1.25rem,6vw,2.75rem) 2rem;background:#fff;border-radius:14px;box-shadow:0 18px 50px rgba(15,26,54,.18);overflow:hidden}
+main::before{content:"";position:absolute;inset:0 0 auto;height:24px;background:#0f1a36 url("{% asset 'athinaweb/exams/brand/meander.svg' %}") 0 0/24px 24px repeat-x}
+h1{font-size:1.75rem;line-height:1.2;letter-spacing:-.015em;margin:0 0 .75rem;overflow-wrap:anywhere;text-wrap:balance}h2{font-size:1.2rem;margin:2rem 0 .6rem}
+a{color:#2747d6;text-underline-offset:.15em}li{margin-bottom:.45rem}ul,ol{padding-left:1.4rem}
+code,.code{font-family:ui-monospace,monospace;font-size:.9em;background:#edf0f8;padding:.12em .4em;border-radius:5px;overflow-wrap:anywhere}
+.code{display:block;padding:.7em .9em;border-radius:8px;user-select:all}
+.button{display:inline-block;background:#2747d6;color:#fff;border:0;border-radius:8px;padding:.7em 1.35em;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.button:hover{background:#1a33a8}
+input[type=checkbox]{width:1.2em;height:1.2em;vertical-align:-.2em;accent-color:#2747d6}
+:focus-visible{outline:3px solid #2747d6;outline-offset:2px}
+.error{color:#b01c33;font-weight:600}
 </style>
 </head>
-<body><div class="brand">Athina</div><main>{% block body %}{% endblock %}</main></body>
+<body><div class="brand"><img src="{% asset 'athinaweb/exams/brand/logo.svg' %}" alt="">Athina</div><main>{% block body %}{% endblock %}</main></body>
 </html>

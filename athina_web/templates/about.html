@@ -1,10 +1,4 @@
 {% extends 'base.html' %}
 {% block title %}About{% endblock %}
-{% block content %}
-<div class="narrow">
-<h1>About Athina</h1>
-<p>Athina is a formative assessment tool for programming assignments. It is open source under the MIT license.</p>
-<p>Source code and contributors: <a href="https://github.com/athina-edu/">github.com/athina-edu</a>. Contributions are welcome, and so are your own assignment tests and configurations.</p>
-<p>Bugs and ideas: Michael.Tsikerdekis(at)wwu.edu</p>
-</div>
-{% endblock %}
+{% block content %}<div class="narrow panel">{% include '_about.html' %}</div>{% endblock %}
+{% block public_content %}<div class="narrow">{% include '_about.html' %}</div>{% endblock %}

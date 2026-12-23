@@ -21,7 +21,7 @@
     </form>
     <div class="actions">
         <a class="btn btn-outline-secondary" href="{% url 'assignments:assignment_group_create' assignment_id=assignment.pk %}">New named group</a>
-        {% if groups %}<a class="btn btn-primary" href="{% url 'assignments:assignment_provision_students' assignment_id=assignment.pk %}">Create missing repositories…</a>{% endif %}
+        {% if groups %}<a class="btn btn-primary" href="{% url 'assignments:assignment_provision_students' assignment_id=assignment.pk %}">{% icon 'folder-git-2' %}Create missing repositories…</a>{% endif %}
     </div>
 </div>
 <p class="meta" id="board-status" role="status"></p>

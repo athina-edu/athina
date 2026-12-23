@@ -9,7 +9,7 @@
     {% include 'ui/form_errors.html' %}
     {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
     <div class="actions">
-        <button class="btn btn-primary">Add student</button>
+        <button class="btn btn-primary">{% icon 'plus' %}Add student</button>
         <a class="btn btn-outline-secondary" href="{% url 'assignments:student_list' course_id=course.pk %}">Cancel</a>
     </div>
 </form>

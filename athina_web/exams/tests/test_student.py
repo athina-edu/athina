@@ -18,6 +18,7 @@ class SignInTests(ExamCase):
                'confirmed_at': 'x'}
 
     def sign_in(self, account):
+        self.assertContains(self.client.get(self.url('sign-in/')), 'only to\nsign in, so')
         reply = self.client.post(self.url('sign-in/'))
         self.assertEqual(reply.status_code, 302)
         state = parse_qs(urlsplit(reply['Location']).query)['state'][0]

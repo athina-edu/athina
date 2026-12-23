@@ -6,13 +6,16 @@
     var table = document.getElementById('grades');
     if (!table) { return; }
 
+    var sheet = document.getElementById('guidanceModal');
+    // A click on the dark area around the sheet closes it, like Escape does.
+    sheet.addEventListener('click', function (event) { if (event.target === sheet) { sheet.close(); } });
     document.addEventListener('click', function (event) {
         var button = event.target.closest('[data-guidance]');
         if (!button) { return; }
         var content = document.getElementById('guidanceContent');
         document.getElementById('guidanceModalLabel').textContent = 'AI feedback for ' + button.dataset.student;
         content.textContent = 'Loading…';
-        $('#guidanceModal').modal('show');
+        sheet.showModal();
         fetch(button.dataset.guidance)
             .then(function (reply) { if (!reply.ok) { throw new Error(); } return reply.json(); })
             .then(function (data) { content.textContent = data.guidance || data.error || 'No feedback for this student.'; })
@@ -25,11 +28,16 @@
     function meaning(body) {
         var copy = body.cloneNode(true);
         copy.querySelectorAll('input[name=csrfmiddlewaretoken]').forEach(function (input) { input.remove(); });
+        copy.querySelectorAll('th, td').forEach(function (cell) {
+            cell.removeAttribute('data-label');
+            cell.classList.remove('is-blank');
+            if (!cell.className) { cell.removeAttribute('class'); }
+        });
         copy.querySelectorAll('tr').forEach(function (row) { row.removeAttribute('hidden'); });
         return copy.innerHTML;
     }
     function busy() {
-        return document.hidden || document.body.classList.contains('modal-open') ||
+        return document.hidden || sheet.open ||
             table.contains(document.activeElement) || !getSelection().isCollapsed;
     }
     setInterval(function () {
@@ -47,8 +55,7 @@
                     new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) + '.';
                 if (busy() || meaning(fresh) === meaning(table.tBodies[0])) { return; }
                 table.replaceChild(document.adoptNode(fresh), table.tBodies[0]);
-                document.getElementById('graded-count').textContent =
-                    page.getElementById('graded-count').textContent;
+                document.getElementById('grade-facts').replaceWith(document.adoptNode(page.getElementById('grade-facts')));
                 document.dispatchEvent(new Event('rows-changed'));
             })
             .catch(function () {

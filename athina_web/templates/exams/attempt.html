@@ -8,10 +8,10 @@
 <div class="actions">{% for a in siblings %}{% if a.pk != attempt.pk %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'exams:attempt' exam_id=exam.pk attempt_id=a.pk %}">Attempt {{ a.number }}</a> {% endif %}{% endfor %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'exams:detail' exam_id=exam.pk %}">All students</a></div></div>
 <dl class="facts">
 <div><dt>Score</dt><dd>{{ grade.total }} of {{ grade.possible }}</dd></div>
-<div><dt>Started</dt><dd>{{ attempt.started_at|date:"Y-m-d H:i:s"|default:"not yet" }}</dd></div>
-{% if attempt.submitted_at %}<div><dt>Submitted</dt><dd>{{ attempt.submitted_at|date:"Y-m-d H:i:s" }}</dd></div>{% elif attempt.deadline %}<div><dt>Time is up at</dt><dd>{{ attempt.deadline|date:"H:i:s" }}</dd></div>{% endif %}
+<div><dt>Started</dt><dd>{{ attempt.started_at|date:"M j, Y, H:i:s"|default:"not yet" }}</dd></div>
+{% if attempt.submitted_at %}<div><dt>Submitted</dt><dd>{{ attempt.submitted_at|date:"M j, Y, H:i:s" }}</dd></div>{% elif attempt.deadline %}<div><dt>Time is up at</dt><dd>{{ attempt.deadline|date:"H:i:s" }}</dd></div>{% endif %}
 <div><dt>Monitoring</dt><dd>{{ active|join:", "|default:"None" }}</dd></div>
-{% if consent %}<div><dt>Agreed</dt><dd>{{ consent.at|date:"Y-m-d H:i" }}</dd></div>{% endif %}
+{% if consent %}<div><dt>Agreed</dt><dd>{{ consent.at|date:"M j, Y, H:i" }}</dd></div>{% endif %}
 </dl>
 
 {% if snapshots or reference %}
@@ -28,7 +28,7 @@
 <p>{% for name, n in counts %}<span class="badge sev-{{ name }}">{{ n }} {{ name }}</span> {% endfor %}</p>
 <div class="mb-2">{% include 'exams/decide.html' with target='rest' %}</div>
 <div class="table-responsive"><table class="table"><thead><tr><th scope="col">Time</th><th scope="col">What</th><th scope="col">Lasted</th><th scope="col">Clips</th><th scope="col">Review</th></tr></thead><tbody>
-{% for e in flags %}<tr id="flag-{{ e.pk }}"><td title="{{ e.at|date:'Y-m-d H:i:s' }}">{{ e.offset|clock }}</td>
+{% for e in flags %}<tr id="flag-{{ e.pk }}"><td title="{{ e.at|date:'M j, Y, H:i:s' }}">{{ e.offset|clock }}</td>
 <td><span class="badge sev-{{ e.severity }}">{{ e.severity }}</span> {{ e.label }}{% with text=e.detail|explain %}{% if text %}<br><span class="small text-muted">{{ text }}</span>{% endif %}{% endwith %}</td>
 <td>{{ e.duration_ms|lasted }}</td>
 <td>{% if can_see_media %}{% for m in e.media %}{% if m.mime == 'image/jpeg' %}<img class="clip" loading="lazy" src="{% url 'exams:media' exam_id=exam.pk attempt_id=attempt.pk media_id=m.pk %}" alt="{{ m.get_kind_display }}">{% else %}<video class="clip" controls preload="none" src="{% url 'exams:media' exam_id=exam.pk attempt_id=attempt.pk media_id=m.pk %}" aria-label="{{ m.get_kind_display }}"></video>{% endif %}<div class="small text-muted">{{ m.get_kind_display }}</div>{% endfor %}{% elif e.media %}{{ e.media|length }} not shown{% endif %}{% if e.near %}<a class="small" href="#flag-{{ e.near.pk }}">see {{ e.near.offset|clock }}</a>{% endif %}</td>
@@ -44,16 +44,17 @@
 <input type="range" id="pointer-time" min="0" max="1000" value="1000" aria-label="Moment"> <span id="pointer-clock"></span>{% endif %}
 
 <h2 id="answers">Answers</h2>
-{% for row in grade.rows %}<div class="answer-row">
+<div class="panel">{% for row in grade.rows %}<div class="answer-row">
 <div class="head-row"><span class="q">{{ row.number }}. {{ row.question.text }}</span>
 <span>{{ row.points }} of {{ row.question.points }} points{% if row.manual %} <span class="status status-info">Set by {{ row.answer.graded_by.username }}</span>{% endif %}{% if row.question.voided %} <span class="status status-warn">Not scored</span>{% endif %}</span></div>
 <ul class="mb-1">{% for o in row.options %}<li>{{ o.text }}{% if o.chosen %} <strong>← chosen</strong>{% endif %}{% if o.correct %} <span class="text-success">✓ correct</span>{% endif %}</li>{% endfor %}</ul>
 {% if attempt.submitted_at %}<form method="post" class="answer-form" action="{% url 'exams:grade_answer' exam_id=exam.pk attempt_id=attempt.pk %}">{% csrf_token %}<input type="hidden" name="question" value="{{ row.question.pk }}">
 <input class="form-control form-control-sm" name="points" inputmode="decimal" placeholder="auto: {{ row.auto }}" aria-label="Points for question {{ row.number }}; empty means automatic" value="{% if row.manual %}{{ row.points }}{% endif %}">
 <input class="form-control form-control-sm" name="note" maxlength="500" placeholder="Note to the student" aria-label="Note for question {{ row.number }}" value="{{ row.answer.note }}"><button class="btn btn-sm btn-outline-secondary">Set points</button></form>{% endif %}
-</div>{% endfor %}
+</div>{% endfor %}</div>
 
 <h2>Records</h2>
+<div class="panel">
 {% if can_see_media %}<a class="btn btn-outline-secondary mb-3" href="{% url 'exams:export' exam_id=exam.pk attempt_id=attempt.pk %}">Export everything</a>{% endif %}
 {% if can_manage %}<div class="manage mb-4">
 {% if attempt.running %}<form method="post" action="{% url 'exams:attempt_action' exam_id=exam.pk attempt_id=attempt.pk %}">{% csrf_token %}<label class="m-0" for="minutes">Add minutes</label><input class="form-control form-control-sm" type="number" min="1" max="1440" name="minutes" id="minutes" required><button class="btn btn-sm btn-outline-secondary" name="action" value="add_time">Add time</button></form>
@@ -63,5 +64,6 @@
 {% if not hold %}<div><details class="sure"><summary>Delete this attempt…</summary><form method="post" action="{% url 'exams:attempt_action' exam_id=exam.pk attempt_id=attempt.pk %}">{% csrf_token %}<input type="hidden" name="confirm" value="yes"><p>Answers, flags, photos and clips of this attempt are deleted. This cannot be undone.</p><button class="btn btn-sm btn-danger" name="action" value="delete">Delete attempt {{ attempt.number }}</button></form></details></div>{% endif %}
 </div>{% endif %}
 <details><summary>Full log ({{ others|length }})</summary><ul class="small">{% for e in others %}<li>{{ e.offset|clock }} {{ e.label }} {{ e.detail|explain }}</li>{% endfor %}</ul></details>
-<details><summary>Who looked at or changed this</summary><ul class="small">{% for a in access %}<li>{{ a.at|date:"Y-m-d H:i" }} {{ a.user.username }}: {{ a.action }}</li>{% endfor %}</ul></details>
+<details><summary>Who looked at or changed this</summary><ul class="small">{% for a in access %}<li>{{ a.at|date:"M j, Y, H:i" }} {{ a.user.username }}: {{ a.action }}</li>{% endfor %}</ul></details>
+</div>
 {% endblock %}

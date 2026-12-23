@@ -13,17 +13,16 @@
     {% include 'ui/field.html' with field=form.git_source %}
 
     {% if active_providers %}
-    <div class="field" id="repo-picker" data-url="{% url 'accounts:gitlab_repos' %}" data-target="#id_git_source">
+    <div class="field finder" id="repo-picker" data-url="{% url 'accounts:gitlab_repos' %}" data-target="#id_git_source">
         <label for="repo-search">Or find it on your Git server</label>
-        <p class="hint" id="repo-status" role="status">Loading your repositories…</p>
-        <div class="d-flex flex-wrap" style="gap:.5rem">
-            <select id="provider-select" class="form-control w-medium" aria-label="Git server"{% if active_providers|length == 1 %} hidden{% endif %}>
+        <div class="finder-row">
+            <input type="search" class="form-control" id="repo-search" placeholder="Part of the name" autocomplete="off" spellcheck="false" aria-describedby="repo-status">
+            <select id="provider-select" class="form-control" aria-label="Git server"{% if active_providers|length == 1 %} hidden{% endif %}>
                 {% for p in active_providers %}<option value="{{ p.name }}">{{ p.label }} ({{ p.url }})</option>{% endfor %}
             </select>
-            <input type="search" class="form-control w-medium" id="repo-search" autocomplete="off" aria-describedby="repo-status">
-            <button type="button" class="btn btn-outline-secondary" id="refresh-repos">Reload list</button>
         </div>
-        <ul id="repo-results" class="list-unstyled long-list mt-2 mb-0"></ul>
+        <p class="hint" id="repo-status" role="status"></p>
+        <ul id="repo-results"></ul>
     </div>
     {% else %}
     <p class="hint mb-4">To search your repositories here, add your GitLab or GitHub details to <a href="{% url 'accounts:profile' %}">your profile</a>.</p>

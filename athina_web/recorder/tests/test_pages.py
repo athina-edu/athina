@@ -118,6 +118,7 @@ class PanelTests(PageCase):
     def test_setup_page(self):
         self.client.logout()
         page = self.client.get('/recorder/setup/%s/' % self.config.public_id)
+        self.assertContains(page, 'VPN')
         self.assertContains(page, 'Install from VSIX')
         RecorderSettings.objects.update(enabled=False)
         self.assertEqual(self.client.get('/recorder/setup/%s/' % self.config.public_id).status_code,

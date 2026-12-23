@@ -43,7 +43,7 @@ urlpatterns = [
     path('assignments/', include(('athina_web.assignments.urls', 'assignments'), namespace='assignments')),
     path('about/', TemplateView.as_view(template_name="about.html"), name='about'),
     path('admin/', admin.site.urls),
-    path('accounts/login/', Login.as_view(), name='login'),
+    path('accounts/login/', Login.as_view(redirect_authenticated_user=True), name='login'),
     path('accounts/', include(('athina_web.accounts.urls', 'accounts'), namespace='accounts')),
     path('accounts/', include('django_registration.backends.one_step.urls')),
     path('accounts/', include('django.contrib.auth.urls')),
