@@ -26,7 +26,7 @@ export class PhoneFinder {
 
   loop() {
     if (this.stopped) return;
-    if (!document.hidden && this.video.readyState >= 2 && this.video.srcObject?.active) {
+    if (!this.paused && !document.hidden && this.video.readyState >= 2 && this.video.srcObject?.active) {
       try { const t = performance.now(); this.onLook(t, this.look()); } catch (error) { this.stopped = true; this.onError?.(error); return; }
     }
     setTimeout(() => this.loop(), 700);

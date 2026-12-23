@@ -120,6 +120,7 @@ CLIENT_KINDS = {
     'phone_visible': Kind('Phone visible', HIGH, 'phone'),
     'looking_away': Kind('Looked away from the screen', MEDIUM, 'gaze'),
     'repeated_glances': Kind('Kept glancing in the same direction', MEDIUM, 'gaze'),
+    'calibration_failed': Kind('Eyes did not follow the dot; eye tracking is less exact', MEDIUM, 'gaze'),
     'recalibrated': Kind('Eye tracking was calibrated', INFO, 'gaze'),
     'analysis_unavailable': Kind('Face analysis could not run in this browser', MEDIUM, None),
     'liveness_passed': Kind('Liveness prompt completed', INFO, 'liveness'),

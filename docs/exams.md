@@ -37,6 +37,10 @@ optional picture. Pools give every student a random few. Correcting an answer ke
 \* Face analysis. Each instructor decides for their own exam; check that your university allows it. Eye movement, phones and liveness run in the student's browser and send only
 the flags. Face matching and snapshot checks run on the Athina server. No outside service is used.
 
+Eye tracking is set up with a dot that visits the four corners. If the eyes do not follow it, the student has to
+repeat it. After three tries they may continue, less exact settings are used, and it is flagged: some eyes and
+glasses cannot be tracked. Blinks are compared with the student's own open eyes.
+
 **What is saved.** Camera and screen are recorded in 10-second pieces in the browser and thrown away,
 except the pieces around a flag: at most one per kind of flag every 45 s and 40 flags per attempt.
 Thresholds: `static/athinaweb/exams/face-logic.js` (`LIMITS`) and `exams/switches.py` (`severity_of`).

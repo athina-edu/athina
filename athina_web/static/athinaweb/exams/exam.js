@@ -1,6 +1,6 @@
 // Load the other modules with this file's ?v=, so all come from the same release.
 const load = (name) => import(`./${name}.js${new URL(import.meta.url).search}`);
-const [{ Camera, Clips, Screen }, { Attention, Liveness, PROMPTS, PhoneRule, calibrate }, { PageWatch }] =
+const [{ Camera, Clips, Screen }, { Attention, DOTS, Liveness, PROMPTS, PhoneRule, calibrate, followed, usualRange }, { PageWatch }] =
   await Promise.all(['capture', 'face-logic', 'watch'].map(load));
 
 const config = JSON.parse(document.getElementById('config').textContent);
@@ -216,9 +216,10 @@ async function setup() {
     }).done;
   }
   if (on.gaze && face) {
-    await step('Eye tracking. Follow the dot with your eyes.', 'Start', async () => {
+    let tries = 0;
+    await step('Eye tracking. Look at the dot each time it moves: middle, then the four corners.', 'Start', async () => {
       if (on.fullscreen) await enterFullscreen();
-      await runCalibration();
+      if (!(await runCalibration(++tries >= 3))) return 'Your eyes could not be followed. You can continue; your instructor will see this.';
     }).done;
   }
   if (on.liveness && face && deadline === null) {
@@ -308,21 +309,26 @@ if (config.suffix) setInterval(() => {
   $('seen').textContent = 'Preview only. Noticed now: ' + parts.join(', ');
 }, 300);
 
-async function runCalibration() {
+// Returns false when the eyes could not be followed and a usual screen is assumed.
+async function runCalibration(giveUp = false) {
   const dot = $('dot'), perDot = [];
   dot.hidden = false;
   try {
-    for (const [x, y] of [[50, 50], [4, 5], [96, 5], [96, 95], [4, 95]]) {
+    for (const [x, y] of DOTS) {
       dot.style.left = x + '%'; dot.style.top = y + '%';
       await wait(900); // time for the eyes to arrive
       perDot.push(await face.collect(1100));
     }
   } finally { dot.hidden = true; }
-  const measured = calibrate(perDot);
+  const good = followed(perDot), measured = good ? calibrate(perDot) : giveUp ? usualRange(perDot) : null;
+  if (!measured && perDot.flat().filter((s) => s.faces === 1).length >= 15) {
+    throw new Error('Your eyes did not follow the dot. Look straight at it each time it moves, until it is gone. Then try again.');
+  }
   if (!measured) throw new Error('Your face was not clearly visible. Improve the light, face the camera, and try again.');
   range = measured;
   if (attention) attention.range = range;
-  flag('recalibrated')();
+  flag(good ? 'recalibrated' : 'calibration_failed')();
+  return good;
 }
 
 $('recalibrate').addEventListener('click', async () => {
@@ -350,10 +356,11 @@ function startAttention() {
 // Two tries, then the exam goes on and a person looks at the clip.
 async function askLiveness() {
   const kinds = Object.keys(PROMPTS);
-  pauseAttention = true; face.pace = 70;
+  pauseAttention = true; face.pace = 50; if (phone) phone.paused = true; // blinks are short
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const kind = kinds[crypto.getRandomValues(new Uint32Array(1))[0] % kinds.length];
+      // The second try asks for something else.
+      const [kind] = kinds.splice(crypto.getRandomValues(new Uint32Array(1))[0] % kinds.length, 1);
       const check = new Liveness(kind, range?.yaw ?? 0);
       const dialog = $('prompt');
       $('prompt-title').textContent = 'Quick check'; $('prompt-text').textContent = PROMPTS[kind];
@@ -362,12 +369,16 @@ async function askLiveness() {
       const began = performance.now();
       const passed = await new Promise((resolve) => {
         const timer = setTimeout(() => { off(); resolve(false); }, 12000);
-        const off = face.listen((t, s) => { if (check.update(s)) { clearTimeout(timer); off(); resolve(true); } });
+        const off = face.listen((t, s) => { 
+          const done = check.update(s);
+          if (kind === 'blink') $('prompt-text').textContent = `${PROMPTS[kind]} Seen: ${Math.min(check.blinks, 2)} of 2.`;
+          if (done) { clearTimeout(timer); off(); resolve(true); }
+        });
       });
       if (passed) { flag('liveness_passed', { prompt: kind }, began)(); return; }
       if (attempt === 1) flag('liveness_failed', { prompt: kind }, began)();
     }
-  } finally { $('prompt').close(); if (face) face.pace = 200; resumeAttention(); }
+  } finally { $('prompt').close(); if (face) face.pace = 200; if (phone) phone.paused = false; resumeAttention(); }
 }
 $('prompt').addEventListener('cancel', (e) => { if (!$('prompt-buttons').children.length) e.preventDefault(); });
 

@@ -29,7 +29,7 @@ export function measure(result) {
   const eyeX = (s.eyeLookOutLeft + s.eyeLookInRight - s.eyeLookInLeft - s.eyeLookOutRight) / 2;
   const eyeY = (s.eyeLookUpLeft + s.eyeLookUpRight - s.eyeLookDownLeft - s.eyeLookDownRight) / 2;
   return { faces, yaw, pitch, x: yaw + eyeX * EYE_DEGREES, y: pitch + eyeY * EYE_DEGREES,
-    blink: Math.min(s.eyeBlinkLeft, s.eyeBlinkRight) };
+    blink: Math.min(s.eyeBlinkLeft, s.eyeBlinkRight), lids: (s.eyeBlinkLeft + s.eyeBlinkRight) / 2 };
 }
 
 const middle = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -46,6 +46,31 @@ export function calibrate(perDot) {
   return { left: Math.max(...xs), right: Math.min(...xs), up: Math.max(...ys), down: Math.min(...ys),
     yaw: middle(points.map((p) => p.yaw)), pitch: middle(points.map((p) => p.pitch)),
     blink: Math.max(...points.map((p) => p.blink)) };
+}
+
+// The dots, in % of the page: middle, then the corners.
+export const DOTS = [[50, 50], [4, 5], [96, 5], [96, 95], [4, 95]];
+
+// Did the eyes (or head) go where the dots were? Someone who keeps looking at one
+// place gives nearly the same numbers for every corner.
+export function followed(perDot) {
+  const [, topLeft, topRight, bottomRight, bottomLeft] = perDot.map((samples) => {
+    const seen = samples.filter((s) => s.faces === 1);
+    return seen.length < 3 ? null : { x: middle(seen.map((s) => s.x)), y: middle(seen.map((s) => s.y)) };
+  });
+  if (!topLeft || !topRight || !bottomRight || !bottomLeft) return false;
+  const across = Math.min(topLeft.x, bottomLeft.x) - Math.max(topRight.x, bottomRight.x);
+  const down = (topLeft.y + topRight.y - bottomLeft.y - bottomRight.y) / 2;
+  return across >= 4 && down >= 3;
+}
+
+// For someone whose eyes cannot be followed: a usual screen around where they look.
+export function usualRange(perDot) {
+  const seen = perDot.flat().filter((s) => s.faces === 1);
+  if (seen.length < 5) return null;
+  const at = (key) => middle(seen.map((s) => s[key]));
+  return { left: at('x') + 15, right: at('x') - 15, up: at('y') + 10, down: at('y') - 14,
+    yaw: at('yaw'), pitch: at('pitch'), blink: at('blink') };
 }
 
 export function directionOf(sample, range, margin = LIMITS.margin) {
@@ -148,13 +173,15 @@ export const PROMPTS = {
 
 // Passes when the requested movement and the return from it were both seen.
 export class Liveness {
-  constructor(prompt, yaw = 0) { this.prompt = prompt; this.yaw = yaw; this.moved = false; this.blinks = 0; }
+  constructor(prompt, yaw = 0) { this.prompt = prompt; this.yaw = yaw; this.moved = false; this.blinks = 0; this.open = 1; this.shut = 0; }
 
   update(sample) {
     if (sample.faces !== 1) return false;
     if (this.prompt === 'blink') {
-      if (sample.blink > 0.5) this.moved = true;
-      else if (sample.blink < 0.35 && this.moved) { this.moved = false; this.blinks++; }
+      // Eyelids differ a lot between people, so compare with this person's open eyes.
+      this.open = Math.min(this.open, sample.lids);
+      if (sample.lids > this.open + 0.2) { this.moved = true; this.shut = Math.max(this.shut, sample.lids); }
+      if (this.moved && sample.lids < (this.open + this.shut) / 2) { this.moved = false; this.shut = 0; this.blinks++; }
       return this.blinks >= 2;
     }
     const turn = (sample.yaw - this.yaw) * (this.prompt === 'left' ? 1 : -1);

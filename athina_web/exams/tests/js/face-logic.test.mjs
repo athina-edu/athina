@@ -1,7 +1,7 @@
 // node --test athina_web/exams/tests/js/*.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Attention, Liveness, PhoneRule, calibrate, directionOf, measure } from '../../../static/athinaweb/exams/face-logic.js';
+import { Attention, Liveness, PhoneRule, calibrate, followed, usualRange, directionOf, measure } from '../../../static/athinaweb/exams/face-logic.js';
 
 const range = { left: 15, right: -15, up: 10, down: -12, yaw: 0, pitch: 0 };
 const ahead = { faces: 1, x: 0, y: 0, yaw: 0, pitch: 0, blink: 0 };
@@ -83,14 +83,34 @@ test('calibration uses the middle value and needs three good points', () => {
   assert.equal(directionOf(look(20, 0), r), null);
 });
 
+test('calibration needs eyes that went to the corners', () => {
+  const dots = (...points) => points.map(([x, y]) => Array(5).fill(look(x, y)));
+  assert.ok(followed(dots([0, 0], [12, 7], [-11, 8], [-12, -8], [13, -9])));
+  assert.ok(followed(dots([0, 0], [5, 3], [-2, 3], [-1, -2], [4, -2]))); // small screen, far away
+  assert.ok(!followed(dots([0, 0], [0, 0], [0, 0], [0, 0], [0, 0]))); // stared at one place
+  assert.ok(!followed(dots([0, 0], [3, 1], [1, -2], [4, 0], [0, 2]))); // restless, not following
+  assert.ok(!followed(dots([0, 0], [-12, 7], [11, 8], [12, -8], [-13, -9]))); // wrong way round
+  assert.ok(!followed(dots([0, 0], [12, 0], [-12, 0], [-12, 0], [12, 0]))); // sideways only
+  assert.ok(!followed([...dots([0, 0], [12, 7], [-11, 8], [-12, -8]), [{ faces: 0 }]]));
+  const r = usualRange(dots([2, 1], [2, 1], [2, 1], [2, 1], [2, 1]));
+  assert.equal(r.left, 17); assert.equal(directionOf(look(40), r), 'left');
+  assert.equal(usualRange([[], [], [], [], []]), null);
+});
+
 test('liveness needs the movement and the return', () => {
   const run = (prompt, samples, yaw) => { const c = new Liveness(prompt, yaw); return samples.map((s) => c.update(s)); };
-  const yaw = (y) => ({ ...ahead, yaw: y }), eyes = (b) => ({ ...ahead, blink: b });
+  const yaw = (y) => ({ ...ahead, yaw: y }), eyes = (b) => ({ ...ahead, lids: b });
   assert.deepEqual(run('left', [yaw(0), yaw(25), yaw(12), yaw(3)]), [false, false, false, true]);
   assert.ok(!run('left', [yaw(0), yaw(-25), yaw(0)]).includes(true));
   assert.ok(run('right', [yaw(5), yaw(-20), yaw(5)], 5).at(-1));
   assert.ok(!run('left', Array(50).fill(yaw(0))).includes(true)); // a still photo
   assert.deepEqual(run('blink', [eyes(0), eyes(0.8), eyes(0.1), eyes(0.8), eyes(0.1)]), [false, false, false, false, true]);
+  // Measured on real people: closed is often only 0.4. Half-shut lids are not a blink.
+  assert.ok(run('blink', [0.1, 0.12, 0.42, 0.15, 0.1, 0.38, 0.14].map(eyes)).at(-1));
+  assert.ok(run('blink', [0.3, 0.6, 0.32, 0.58, 0.31].map(eyes)).at(-1));
+  assert.ok(run('blink', [0.01, 0.16, 0.5, 0.17, 0.15, 0.48, 0.16].map(eyes)).at(-1)); // one odd low value
+  assert.ok(!run('blink', [0.1, 0.25, 0.1, 0.24, 0.12, 0.26, 0.1].map(eyes)).includes(true));
+  assert.ok(!run('blink', Array(50).fill(eyes(0.4))).includes(true)); // a still photo
   assert.ok(!run('left', [yaw(0), { faces: 2 }, yaw(0)]).includes(true));
 });
 
