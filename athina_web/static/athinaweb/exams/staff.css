@@ -24,3 +24,4 @@ a{color:#0056b3}a.btn{color:#fff}code{color:#b0195f}
 a.btn-outline-primary{color:#0056b3}
 [class*=btn-outline-]:hover{color:#fff}
 .text-muted,.breadcrumb-item.active{color:#565e64!important}.text-success{color:#146c2e!important}.text-danger{color:#a71d2a!important}
+p a:not(.btn){text-decoration:underline}
