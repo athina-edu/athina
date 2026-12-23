@@ -55,6 +55,25 @@
                     (or your instance's equivalent) with <code>read_repository</code> and <code>api</code> scopes.
                 </small>
             </div>
+            {% if user_profile.role != 'ta' %}
+            <hr>
+            <h6>Student sign-in
+                {% if gitlab_app %}<span class="badge badge-success ml-1">Set up</span>{% else %}<span class="badge badge-secondary ml-1">Not set up</span>{% endif %}
+            </h6>
+            <p class="small text-muted">Lets students sign in with GitLab for exams and the coding recorder, in all your courses.
+                In GitLab: <strong>Edit profile &rarr; Access &rarr; Applications &rarr; Add new application</strong>.
+                Use the redirect URI <code>{{ gitlab_app_callback }}</code>, keep <strong>Confidential</strong> ticked, and choose only the <code>read_user</code> scope.</p>
+            <div class="form-group">
+                <label for="gitlab_app_id"><strong>Application ID</strong></label>
+                <input type="text" class="form-control" id="gitlab_app_id" name="gitlab_app_id" maxlength="255"
+                       value="{{ gitlab_app.client_id }}" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label for="gitlab_app_secret"><strong>Secret</strong></label>
+                <input type="password" class="form-control" id="gitlab_app_secret" name="gitlab_app_secret" maxlength="255"
+                       autocomplete="new-password" placeholder="{% if gitlab_app %}Saved. Leave empty to keep it.{% endif %}">
+            </div>
+            {% endif %}
         </div>
     </div>
 

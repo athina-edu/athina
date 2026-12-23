@@ -575,3 +575,53 @@ class TestAsUtcSentinel(TestCase):
                 '{% load timezone_tags %}{{ v|as_utc|date:"Y-m-d H:i" }}').render(
                     Context({'v': datetime(2026, 10, 20, 18, 40, 0)}))
         self.assertEqual(rendered.strip(), '2026-10-20 11:40')
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class TestStudentSignInApplication(TestCase):
+    """The GitLab application is per user, so it is also on the profile page."""
+
+    def setUp(self):
+        from athina_web.recorder.models import GitLabApp
+        self.apps = GitLabApp.objects
+        self.user = User.objects.create_user(username='prof', password='x')
+        self.client.force_login(self.user)
+        self.url = reverse('accounts:profile')
+
+    def save(self, client_id, secret=''):
+        return self.client.post(self.url, {'gitlab_url': 'gitlab.example.edu', 'timezone': 'auto',
+                                           'gitlab_app_id': client_id, 'gitlab_app_secret': secret},
+                                follow=True)
+
+    def test_saved_and_shown_without_the_secret(self):
+        self.assertContains(self.client.get(self.url), 'Not set up')
+        page = self.save('app-1', 'very-secret')
+        self.assertContains(page, 'value="app-1"')
+        self.assertContains(page, '/recorder/connect/callback/')
+        self.assertNotContains(page, 'very-secret')
+
+    def test_empty_secret_keeps_the_saved_one(self):
+        self.save('app-1', 's1')
+        self.save('app-1')
+        self.assertEqual(self.apps.get().client_secret, 's1')
+
+    def test_half_filled_changes_nothing(self):
+        self.assertContains(self.save('app-1'), 'needs its secret')
+        self.assertFalse(self.apps.exists())
+        self.save('app-1', 's1')
+        for client_id, secret in (('app-2', ''), ('', ''), ('', 's2')):
+            self.assertContains(self.save(client_id, secret), 'was not changed')
+        self.assertEqual(self.apps.values_list('client_id', 'client_secret').get(), ('app-1', 's1'))
+
+    def test_other_posts_and_untouched_fields_are_fine(self):
+        self.assertNotContains(self.save(''), 'was not changed')
+        self.save('app-1', 's1')
+        self.client.post(self.url, {'gitlab_url': 'gitlab.example.edu'})
+        self.assertEqual(self.apps.get().client_id, 'app-1')
+
+    def test_teaching_assistants_do_not_have_it(self):
+        self.user.profile.role = UserProfile.ROLE_TA
+        self.user.profile.save()
+        self.assertNotContains(self.client.get(self.url), 'gitlab_app_id')
+        self.save('app-1', 's1')
+        self.assertFalse(self.apps.exists())

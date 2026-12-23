@@ -27,7 +27,7 @@ from athina_web.assignments.models import Course, Student
 from athina_web.assignments.views import _user_can_access_course, _user_can_manage_students
 from athina_web.recorder.forms import GitLabAppForm
 from athina_web.recorder.models import GitLabApp
-from athina_web.recorder.signin import gitlab_for
+from athina_web.recorder.signin import gitlab_for, gitlab_host, save_gitlab_app
 
 from . import faces, services, vault
 from .forms import (ExamForm, ImportForm, OverrideForm, PoolForm, QuestionForm)
@@ -605,13 +605,12 @@ def sign_in_settings(request, exam):
     form = GitLabAppForm(request.POST or None,
                          initial={'client_id': app.client_id if app else ''})
     if request.method == 'POST' and form.is_valid():
-        client_id = form.cleaned_data['client_id'].strip()
-        secret = form.cleaned_data['client_secret'].strip()
-        if client_id and (secret or app):
-            GitLabApp.objects.update_or_create(owner_id=owner_id, defaults={
-                'client_id': client_id, 'client_secret': secret or app.client_secret})
+        data = form.cleaned_data
+        problem = (save_gitlab_app(owner_id, data['client_id'], data['client_secret'])
+                   if data['client_id'] else 'Fill in both values.')
+        if not problem:
             messages.success(request, 'Saved.')
             return redirect('exams:detail', exam_id=exam.pk)
-        form.add_error(None, 'Fill in both values.')
-    return _page(request, 'sign_in_settings.html', exam, form=form, host=gitlab_for(exam.course)[0],
+        form.add_error(None, problem)
+    return _page(request, 'sign_in_settings.html', exam, form=form, host=gitlab_host(owner_id),
                  callback=request.build_absolute_uri(reverse('recorder:connect_callback')))

@@ -45,14 +45,35 @@ class SignInError(Exception):
     """A message that is safe and useful to show to the student."""
 
 
+def gitlab_host(owner_id):
+    profile = UserProfile.objects.filter(user_id=owner_id).first()
+    host = re.sub(r'^https?://', '', (profile.gitlab_url if profile else '') or '').strip('/ ')
+    return host if re.fullmatch(r'[A-Za-z0-9.-]+(:\d+)?', host) else None
+
+
 def gitlab_for(course):
     """(host, GitLabApp) for the course owner, or (None, None)."""
     app = GitLabApp.objects.filter(owner_id=course.owner).first()
-    profile = UserProfile.objects.filter(user_id=course.owner).first()
-    host = re.sub(r'^https?://', '', (profile.gitlab_url if profile else '') or '').strip('/ ')
-    if app is None or not re.fullmatch(r'[A-Za-z0-9.-]+(:\d+)?', host):
-        return None, None
-    return host, app
+    host = gitlab_host(course.owner)
+    return (host, app) if app and host else (None, None)
+
+
+def save_gitlab_app(owner_id, client_id, secret):
+    """Store the sign-in application. An empty secret keeps the saved one.
+    Returns what is wrong, or ''."""
+    client_id, secret = client_id.strip(), secret.strip()
+    app = GitLabApp.objects.filter(owner_id=owner_id).first()
+    if not client_id and not secret and app is None:
+        return ''
+    if not client_id:
+        return 'The Application ID is missing.'
+    if max(len(client_id), len(secret)) > 255:
+        return 'The Application ID or secret is too long.'
+    if not secret and (app is None or app.client_id != client_id):
+        return 'A new Application ID needs its secret too.'
+    GitLabApp.objects.update_or_create(owner_id=owner_id, defaults={
+        'client_id': client_id, 'client_secret': secret or app.client_secret})
+    return ''
 
 
 def _problem(request, message, status=400):

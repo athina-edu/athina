@@ -88,6 +88,20 @@ class FormHeaderTests(StaffCase):
             self.assertEqual(self.client.get(address)['Referrer-Policy'], 'same-origin')
 
 
+class SignInSettingsTests(StaffCase):
+    def test_same_application_as_the_profile(self):
+        from athina_web.recorder.models import GitLabApp
+        GitLabApp.objects.all().delete()
+        self.as_(self.faculty)
+        page = self.client.get(self.staff('sign-in/'))
+        self.assertNotContains(page, 'First set the GitLab address')
+        self.assertContains(self.client.get(self.staff()), 'Students cannot sign in yet')
+        self.assertContains(self.client.post(self.staff('sign-in/'), {'client_id': 'a'}), 'secret too')
+        self.client.post(self.staff('sign-in/'), {'client_id': 'a', 'client_secret': 'b'})
+        self.assertContains(self.client.get('/accounts/profile/'), 'value="a"')
+        self.assertNotContains(self.client.get(self.staff()), 'Students cannot sign in yet')
+
+
 class EditingTests(StaffCase):
     def form(self, **fields):
         return {'name': 'Quiz 1', 'kind': 'quiz', 'opens_at': '2027-01-10T09:00',

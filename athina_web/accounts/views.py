@@ -129,6 +129,14 @@ def profile(request):
             user_profile.timezone = tz_value
         user_profile.save()
 
+        # GitLab application students sign in with (exams and coding recorder)
+        if 'gitlab_app_id' in request.POST and user_profile.role != UserProfile.ROLE_TA:
+            from athina_web.recorder.signin import save_gitlab_app
+            problem = save_gitlab_app(request.user.id, request.POST['gitlab_app_id'],
+                                      request.POST.get('gitlab_app_secret', ''))
+            if problem:
+                django_messages.error(request, "Student sign-in was not changed. " + problem)
+
         # Refresh .env files for all assignments owned by this user
         from athina_web.assignments.views import _refresh_env_for_user
         _refresh_env_for_user(request.user.id)
@@ -157,8 +165,13 @@ def profile(request):
 
         return redirect('accounts:profile')
     active_providers = user_profile.get_active_providers()
+    from django.urls import reverse
     from django.utils import timezone as django_timezone
+    from athina_web.recorder.models import GitLabApp
     return render(request, 'accounts/profile.html', {
+        # The secret itself is never sent back to the browser.
+        "gitlab_app": GitLabApp.objects.filter(owner=request.user).first(),
+        "gitlab_app_callback": request.build_absolute_uri(reverse('recorder:connect_callback')),
         "user_profile": user_profile,
         "active_providers": active_providers,
         # The zone actually used to render this page: the template shows it and the
