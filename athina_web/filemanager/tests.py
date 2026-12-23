@@ -4,6 +4,7 @@ import shutil
 import tempfile
 
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -136,3 +137,53 @@ class LogViewerTests(TestCase):
     def test_path_traversal_is_rejected(self):
         with self.assertRaises(ValueError):
             self._get('..|..|etc|passwd')
+
+
+@override_settings(MEDIA_ROOT='viewer_media', SECURE_SSL_REDIRECT=False)
+class PrivateFileTests(TestCase):
+    """An assignment's .env holds tokens: no role may list, read or replace it."""
+
+    def setUp(self):
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base, True)
+        override = override_settings(BASE_DIR=base)
+        override.enable()
+        self.addCleanup(override.disable)
+        self.faculty = User.objects.create_user('prof', password='x')
+        self.ta = User.objects.create_user('ta', password='x')
+        self.ta.profile.role = 'ta'
+        self.ta.profile.save()
+        self.ta.profile.managed_by.add(self.faculty)
+        self.folder = os.path.join(base, 'viewer_media', str(self.faculty.pk), 'SQL 1')
+        os.makedirs(os.path.join(self.folder, '.git'))
+        for name in ('.env', '.env.old', '.git/config', 'athina.yaml'):
+            with open(os.path.join(self.folder, name), 'w') as handle:
+                handle.write('sentinel-value')
+        os.symlink('.env', os.path.join(self.folder, 'link.txt'))
+
+    def test_not_listed_or_readable(self):
+        for user in (self.ta, self.faculty):
+            self.client.force_login(user)
+            page = self.client.get(reverse('filemanager:index', args=['SQL 1']))
+            self.assertContains(page, 'athina.yaml')
+            self.assertNotContains(page, '.env')
+            self.assertNotContains(page, '.git')
+            self.assertContains(self.client.get(
+                reverse('filemanager:view_file', args=['SQL 1|athina.yaml'])), 'sentinel-value')
+            for path in ('SQL 1|.env', 'SQL 1|.env.old', 'SQL 1|.ENV', 'SQL 1|.git|config',
+                         'SQL 1||.env', 'SQL 1|.|.env', 'SQL 1|x|..|.env', 'SQL 1|link.txt'):
+                for extra in ([], ['reverse']):
+                    url = reverse('filemanager:view_file', args=[path] + extra)
+                    self.assertEqual(self.client.get(url).status_code, 404, path)
+            self.assertEqual(self.client.get(
+                reverse('filemanager:index', args=['SQL 1|.git'])).status_code, 404)
+
+    def test_not_replaceable(self):
+        self.client.force_login(self.ta)
+        url = reverse('filemanager:upload', args=['SQL 1'])
+        for name in ('.env', 'link.txt'):
+            self.client.post(url, {'file_field': SimpleUploadedFile(name, b'changed')})
+        with open(os.path.join(self.folder, '.env')) as handle:
+            self.assertEqual(handle.read(), 'sentinel-value')
+        self.client.post(url, {'file_field': SimpleUploadedFile('notes.txt', b'new')})
+        self.assertTrue(os.path.exists(os.path.join(self.folder, 'notes.txt')))

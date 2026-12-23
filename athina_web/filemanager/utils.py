@@ -1,6 +1,7 @@
 import os
 import re
 from django.conf import settings
+from django.http import Http404
 
 
 def slashes_encode(string):
@@ -52,6 +53,16 @@ def _owner_base(owner_id):
                                          str(owner_id)))
 
 
+def is_private(path):
+    """True for paths nobody may see or replace here, whatever their role.
+
+    An assignment's .env holds the instructor's Git token and API keys, and
+    .git/config can hold a token too. Teaching assistants browse these folders.
+    """
+    return any(name in ('.git', '.env') or name.startswith('.env.')
+               for name in path.lower().split(os.sep))
+
+
 def inner_path_process(inner_path, user_id):
     """Resolve an inner path to a full filesystem path for an owner directory.
 
@@ -64,6 +75,9 @@ def inner_path_process(inner_path, user_id):
         full_path = os.path.normpath(os.path.join(base, inner_path))
         if not (full_path == base or full_path.startswith(base + os.sep)):
             raise ValueError("Path traversal detected — access denied")
+        # realpath: a link in the repository must not lead to these files either.
+        if is_private(full_path[len(base):]) or is_private(os.path.realpath(full_path)):
+            raise Http404("File not found.")
     else:
         full_path = base
         inner_path = ""

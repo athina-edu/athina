@@ -2,6 +2,7 @@ from django.shortcuts import render
 from django.conf import settings
 from django.http import Http404
 import os
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.utils.text import get_valid_filename
 from . import utils
@@ -71,7 +72,7 @@ def index(request, **kwargs):
         else:
             path = utils.slashes_encode("%s/%s" % (inner_path, file))
         date_modified = datetime.datetime.fromtimestamp(int(os.path.getmtime("%s/%s" % (full_path, file))), tz=datetime.timezone.utc)
-        if file != ".git":  # hide .git
+        if not utils.is_private(file):
             results.append({"name": file, "path": path, "isfile": isfile, "date_modified": date_modified})
 
     previous_dir_path = "|".join(inner_path_hyphened.split("|")[:len(inner_path_hyphened.split("|"))-1])
@@ -100,6 +101,9 @@ def upload(request, **kwargs):
             # Save files on disk
             for file in files:
                 safe_name = get_valid_filename(file.name)
+                if utils.is_private(safe_name) or utils.is_private(os.path.realpath(os.path.join(full_path, safe_name))):
+                    messages.error(request, "%s was not uploaded: Athina keeps its own settings under that name." % safe_name)
+                    continue
                 dest_path = os.path.join(full_path, safe_name)
                 # Double-check: resolved path must still be within full_path
                 if not os.path.normpath(dest_path).startswith(os.path.normpath(full_path)):
