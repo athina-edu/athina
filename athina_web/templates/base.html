@@ -1,104 +1,58 @@
-<!DOCTYPE html>
+{% load static ui %}<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Athina Web UI{% endblock %}</title>
-    {% block head_addition %}{% endblock %}
-    {% load static %}
-    <!-- Required meta tags -->
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-
+    <title>{% block title %}Athina{% endblock %} · Athina</title>
     <!-- Everything is served from this site, so no other site sees who visits. -->
     <link rel="stylesheet" href="{% static 'athinaweb/vendor/css/bootstrap.min.css' %}">
-    <link rel="stylesheet" href="{% static 'athinaweb/vendor/css/font-awesome.min.css' %}">
-    <link rel="stylesheet" href="{% static 'athinaweb/base.css' %}">
+    <link rel="stylesheet" href="{% asset 'athinaweb/base.css' %}">
     {% block late_styles %}{% endblock %}
-
-    <!-- jQuery first, then Popper.js, then Bootstrap JS -->
     <script src="{% static 'athinaweb/vendor/js/jquery-3.3.1.min.js' %}"></script>
     <script src="{% static 'athinaweb/vendor/js/popper.min.js' %}"></script>
     <script src="{% static 'athinaweb/vendor/js/bootstrap.min.js' %}"></script>
+    <script src="{% asset 'athinaweb/site.js' %}" defer></script>
+    {% block head_addition %}{% endblock %}
 </head>
 <body>
-
-
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-    <a class="navbar-brand" href="/">Athina Web</a>
-    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarSupportedContent"
-            aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
-    </button>
-
-    <div class="collapse navbar-collapse" id="navbarSupportedContent">
-        <ul class="navbar-nav mr-auto">
-            {% if not user.is_authenticated %}
-            <li class="nav-item {% if request.get_full_path == '/' %}active{% endif %}">
-                <a class="nav-link" href="/">Home</a>
-            </li>
-            {% endif %}
-
-            {% url 'assignments:course_list' as courses_url %}
-            <li class="nav-item {% if request.get_full_path == courses_url %}active{% endif %}">
-                <a class="nav-link" href="{{ courses_url }}">Courses</a>
-            </li>
-            {% if user.is_authenticated and user.is_superuser or user.profile.role == 'admin' or user.profile.role == 'faculty' %}
-            {% url 'accounts:user_list' as users_url %}
-            <li class="nav-item {% if request.get_full_path == users_url %}active{% endif %}">
-                <a class="nav-link" href="{{ users_url }}">Users</a>
-            </li>
-            {% endif %}
-            <li class="nav-item {% if  request.get_full_path == '/about/' %}active{% endif %}">
-                <a class="nav-link" href="/about">About</a>
-            </li>
-        </ul>
-        <ul class="navbar-nav navbar-right">
-            {% block loginblock %}
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+    <nav class="navbar navbar-expand-md navbar-dark" aria-label="Main">
+        <a class="navbar-brand" href="{% url 'home' %}">Athina</a>
+        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#site-nav"
+                aria-controls="site-nav" aria-expanded="false">Menu</button>
+        <div class="collapse navbar-collapse" id="site-nav">
             {% if user.is_authenticated %}
-            <li class="nav-item">
-                <a class="nav-link" href="{% url 'accounts:profile' %}"><span class="fa fa-user"></span> {{ user.username }}</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" href="{% url 'logout' %}"><span class="fa fa-sign-out"></span> Logout</a>
-            </li>
+            {% with path=request.path %}
+            <ul class="navbar-nav mr-auto">
+                <li class="nav-item"><a class="nav-link{% if path|slice:':13' == '/assignments/' or path|slice:':7' == '/exams/' or path|slice:':10' == '/recorder/' or path|slice:':13' == '/filemanager/' %} active{% endif %}" href="{% url 'assignments:assignments' %}">Courses</a></li>
+                {% if user.is_superuser or user.profile.role == 'admin' or user.profile.role == 'faculty' %}
+                <li class="nav-item"><a class="nav-link{% if path|slice:':16' == '/accounts/users/' %} active{% endif %}" href="{% url 'accounts:user_list' %}">Users</a></li>
+                {% endif %}
+            </ul>
+            <ul class="navbar-nav align-items-md-center">
+                <li class="nav-item"><a class="nav-link{% if path == '/accounts/profile/' %} active{% endif %}" href="{% url 'accounts:profile' %}">{{ user.username }}<span class="sr-only">, your profile</span></a></li>
+                <li class="nav-item"><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="nav-link btn btn-link">Log out</button></form></li>
+            </ul>
+            {% endwith %}
             {% else %}
-            <!-- <li class="nav-item">
-                <a class="nav-link" href="{% url 'django_registration_register' %}"><span class="fa fa-user"></span> Sign Up</a>
-            </li> -->
-            <li>
-                <a class="nav-link" href="{% url 'login' %}"><span class="fa fa-sign-in"></span> Login</a>
-            </li>
+            <ul class="navbar-nav ml-auto"><li class="nav-item"><a class="nav-link" href="{% url 'login' %}">Log in</a></li></ul>
             {% endif %}
-            {% endblock %}
-
-        </ul>
-    </div>
-</nav>
-
-
-<div class="container-fluid">
-    <div class="row">
-        <div class="col-lg-1"></div>
-
-        <div class="col-lg-10">
-            {% block breadcrumbs %}{% endblock %}
-            {% if messages %}
-            {% for message in messages %}
-            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-                {{ message }}
-                <button type="button" class="close" data-dismiss="alert" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-            {% endfor %}
-            {% endif %}
-            {% block content %}
-            {% endblock %}
         </div>
-
-        <div class="col-lg-1"></div>
+    </nav>
+</header>
+<main id="main" class="page" tabindex="-1">
+    {% block header %}{% endblock %}
+    {% block notices %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.level_tag == 'error' %}danger{% else %}{{ message.level_tag|default:'info' }}{% endif %} alert-dismissible" role="{% if message.level_tag == 'error' or message.level_tag == 'warning' %}alert{% else %}status{% endif %}">
+        {{ message }}
+        <button type="button" class="close" data-dismiss="alert" aria-label="Dismiss this message"><span aria-hidden="true">&times;</span></button>
     </div>
-</div>
-
+    {% endfor %}
+    {% endblock %}
+    {% block content %}{% endblock %}
+</main>
+<footer class="site-footer"><a href="{% url 'about' %}">About Athina</a></footer>
 </body>
 </html>

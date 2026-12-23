@@ -1,458 +1,123 @@
-{% extends 'base.html' %}
-{% block title %}Profile - Git Credentials{% endblock %}
+{% extends 'base.html' %}{% load ui %}
+{% block title %}Your profile{% endblock %}
+{% block head_addition %}<script src="{% asset 'athinaweb/profile.js' %}" defer></script>{% endblock %}
 {% block content %}
-<div class="mt-2">
-<h3>Profile: {{ user.username }}</h3>
-<hr>
-{% if messages %}
-{% for message in messages %}
-<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}success{% endif %} alert-dismissible fade show" role="alert">
-    {{ message }}
-    <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
-</div>
-{% endfor %}
-{% endif %}
-<form method="post">
+<div class="narrow">
+<h1>Your profile</h1>
+<p class="meta">{{ user.username }}{% if user.email %}, {{ user.email }}{% endif %} · {{ user_profile.get_role_display }}</p>
+<nav class="mb-4" aria-label="On this page"><a href="#gitlab">GitLab</a> · <a href="#github">GitHub</a> · <a href="#ai">AI feedback</a> · <a href="#email">Email to students</a> · <a href="#dates">Dates</a> · <a href="#password">Password</a></nav>
+
+<form method="post" id="settings">
+{% csrf_token %}
+
+<section class="section" id="gitlab">
+    <h2>GitLab</h2>
+    <div class="field field-check"><input type="checkbox" id="gitlab_enabled" name="gitlab_enabled" data-shows="#gitlab-fields"{% if user_profile.gitlab_enabled %} checked{% endif %}>
+        <div><label for="gitlab_enabled">Use GitLab</label><p class="hint">Athina reads assignment tests and creates student repositories with this account.</p></div></div>
+    <div id="gitlab-fields">
+        <div class="field"><label for="gitlab_url">GitLab address</label>
+            <p class="hint" id="gitlab_url_hint">Only the domain, for example gitlab.myuni.edu.</p>
+            <input type="text" class="form-control w-medium" id="gitlab_url" name="gitlab_url" value="{{ user_profile.gitlab_url|default:'gitlab.com' }}" aria-describedby="gitlab_url_hint" spellcheck="false" autocapitalize="none"></div>
+        <div class="field"><label for="gitlab_username">Username</label>
+            <input type="text" class="form-control w-medium" id="gitlab_username" name="gitlab_username" value="{{ user_profile.gitlab_username }}" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+        <div class="field"><label for="gitlab_token">Access token</label>
+            <p class="hint" id="gitlab_token_hint">In GitLab: Edit profile → Access → Personal access tokens. Tick <code>api</code> and <code>read_repository</code>.</p>
+            <input type="password" class="form-control" id="gitlab_token" name="gitlab_token" value="{{ user_profile.gitlab_token }}" autocomplete="off" aria-describedby="gitlab_token_hint"></div>
+        {% if user_profile.role != 'ta' %}
+        <h3 id="student-sign-in">Student sign-in {% if gitlab_app %}<span class="status status-good">Set up</span>{% else %}<span class="status status-quiet">Not set up</span>{% endif %}</h3>
+        <p class="hint">Lets students sign in with GitLab for quizzes, exams and the coding recorder, in all your courses.</p>
+        <ol class="hint">
+            <li>In GitLab, open Edit profile → Access → Applications → Add new application.</li>
+            <li>Paste this redirect URI: <code id="callback">{{ gitlab_app_callback }}</code> <button type="button" class="btn-text" data-copy="#callback">Copy</button></li>
+            <li>Keep Confidential ticked and choose only the <code>read_user</code> scope.</li>
+            <li>Copy the two values GitLab shows into these fields.</li>
+        </ol>
+        <div class="field"><label for="gitlab_app_id">Application ID</label>
+            <input type="text" class="form-control" id="gitlab_app_id" name="gitlab_app_id" maxlength="255" value="{{ gitlab_app.client_id }}" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="gitlab_app_secret">Secret</label>
+            {% if gitlab_app %}<p class="hint" id="gitlab_app_secret_hint">A secret is saved. Leave this empty to keep it.</p>{% endif %}
+            <input type="password" class="form-control" id="gitlab_app_secret" name="gitlab_app_secret" maxlength="255" autocomplete="new-password"{% if gitlab_app %} aria-describedby="gitlab_app_secret_hint"{% endif %}></div>
+        {% endif %}
+    </div>
+</section>
+
+<section class="section" id="github">
+    <h2>GitHub</h2>
+    <div class="field field-check"><input type="checkbox" id="github_enabled" name="github_enabled" data-shows="#github-fields"{% if user_profile.github_enabled %} checked{% endif %}>
+        <div><label for="github_enabled">Use GitHub</label><p class="hint">For assignment tests kept on github.com.</p></div></div>
+    <div id="github-fields">
+        <div class="field"><label for="github_username">Username</label>
+            <input type="text" class="form-control w-medium" id="github_username" name="github_username" value="{{ user_profile.github_username }}" autocomplete="off" spellcheck="false" autocapitalize="none"></div>
+        <div class="field"><label for="github_token">Access token</label>
+            <p class="hint" id="github_token_hint"><a href="https://github.com/settings/tokens" target="_blank" rel="noopener">Create a token on GitHub</a> with the <code>repo</code> scope.</p>
+            <input type="password" class="form-control" id="github_token" name="github_token" value="{{ user_profile.github_token }}" autocomplete="off" aria-describedby="github_token_hint"></div>
+    </div>
+</section>
+
+<section class="section" id="ai">
+    <h2>AI feedback</h2>
+    <div class="field field-check"><input type="checkbox" id="llm_enabled" name="llm_enabled" data-shows="#llm-fields"{% if user_profile.llm_enabled %} checked{% endif %}>
+        <div><label for="llm_enabled">Add written feedback from a language model</label><p class="hint">After grading, the model receives the student's code and test results and explains what went wrong. It does not receive your test code.</p></div></div>
+    <div id="llm-fields">
+        <div class="field"><label for="llm_endpoint_url">Service address</label>
+            <p class="hint" id="llm_endpoint_url_hint">Any service that works like OpenAI's, including Azure OpenAI, vLLM and LM Studio. For Ollama: <code>http://localhost:11434/v1</code></p>
+            <input type="text" class="form-control" id="llm_endpoint_url" name="llm_endpoint_url" value="{{ user_profile.llm_endpoint_url|default:'https://api.openai.com/v1' }}" aria-describedby="llm_endpoint_url_hint" spellcheck="false"></div>
+        <div class="field"><label for="llm_api_key">API key</label>
+            <p class="hint" id="llm_api_key_hint">A model on your own machine may accept any value here.</p>
+            <input type="password" class="form-control" id="llm_api_key" name="llm_api_key" value="{{ user_profile.llm_api_key }}" autocomplete="off" aria-describedby="llm_api_key_hint"></div>
+        <div class="field"><label for="llm_model">Model</label>
+            <input type="text" class="form-control w-medium" id="llm_model" name="llm_model" value="{{ user_profile.llm_model|default:'gpt-4o-mini' }}" list="llm_model_list" autocomplete="off" spellcheck="false">
+            <datalist id="llm_model_list"></datalist>
+            <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="fetch-models" data-url="{% url 'accounts:llm_models' %}">List available models</button>
+            <p class="hint mt-2" id="model-status" role="status"></p></div>
+    </div>
+</section>
+
+<section class="section" id="email">
+    <h2>Email to students</h2>
+    <div class="field field-check"><input type="checkbox" id="notify_students" name="notify_students" data-shows="#notify-fields"{% if user_profile.notify_students %} checked{% endif %}>
+        <div><label for="notify_students">Email students when their repository is created</label><p class="hint">The message has the repository's address and the course and assignment it belongs to. The same account sends login details to your TAs.</p></div></div>
+    <div id="notify-fields">
+        <div class="field"><label for="notification_api_key">Resend API key</label>
+            <p class="hint" id="notification_api_key_hint">Athina sends email through Resend. <a href="https://resend.com/api-keys" target="_blank" rel="noopener">Create a key</a></p>
+            <input type="password" class="form-control" id="notification_api_key" name="notification_api_key" value="{{ user_profile.notification_api_key }}" autocomplete="off" aria-describedby="notification_api_key_hint"></div>
+        <div class="field"><label for="notification_from_email">Sender <span class="optional">(optional)</span></label>
+            <p class="hint" id="notification_from_email_hint">An address verified in Resend, for example Athina &lt;noreply@yourdomain.edu&gt;. If empty, Resend delivers only to your own address, not to students.</p>
+            <input type="text" class="form-control" id="notification_from_email" name="notification_from_email" value="{{ user_profile.notification_from_email }}" aria-describedby="notification_from_email_hint"></div>
+        <div class="field"><label for="notification_reply_to">Send replies to <span class="optional">(optional)</span></label>
+            <p class="hint" id="notification_reply_to_hint">Your real address, so that you get the students' answers. It does not need to be verified.</p>
+            <input type="text" class="form-control" id="notification_reply_to" name="notification_reply_to" value="{{ user_profile.notification_reply_to }}" aria-describedby="notification_reply_to_hint"></div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="test-email" data-url="{% url 'accounts:test_resend' %}">Send me a test email</button>
+        <p class="hint mt-2" id="email-status" role="status"></p>
+    </div>
+</section>
+
+<section class="section" id="dates">
+    <h2>Dates</h2>
+    <div class="field"><label for="timezone">Time zone</label>
+        <p class="hint" id="timezone_hint">Used to show dates and to read the due dates you enter. <span id="tz-detected"></span></p>
+        <select class="form-control w-medium" id="timezone" name="timezone" aria-describedby="timezone_hint" data-used="{{ tz_used }}">
+            <option value="auto">Same as this browser</option>
+            {% if user_profile.timezone and user_profile.timezone != 'auto' %}<option value="{{ user_profile.timezone }}" selected>{{ user_profile.timezone }}</option>{% endif %}
+        </select></div>
+</section>
+
+<div class="save-bar"><button class="btn btn-primary">Save profile</button></div>
+</form>
+
+<form method="post" id="password" class="section">
     {% csrf_token %}
-
-    <!-- ── GitLab Section ──────────────────────────────────────── -->
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">
-                <i class="fa fa-code-fork"></i> GitLab
-                {% if user_profile.gitlab_enabled %}
-                    <span class="badge badge-success ml-2">Active</span>
-                {% endif %}
-            </h5>
-            <div class="custom-control custom-switch">
-                <input type="checkbox" class="custom-control-input" id="gitlab_enabled"
-                       name="gitlab_enabled" {% if user_profile.gitlab_enabled %}checked{% endif %}
-                       onchange="document.getElementById('gitlab-fields').style.display = this.checked ? 'block' : 'none';">
-                <label class="custom-control-label" for="gitlab_enabled">Enabled</label>
-            </div>
-        </div>
-        <div class="card-body" id="gitlab-fields" style="display: {% if user_profile.gitlab_enabled %}block{% else %}none{% endif %};">
-            <div class="form-group">
-                <label for="gitlab_url"><strong>GitLab URL</strong></label>
-                <input type="text" class="form-control" id="gitlab_url" name="gitlab_url"
-                       value="{{ user_profile.gitlab_url|default:'gitlab.com' }}"
-                       placeholder="gitlab.com">
-                <small class="form-text text-muted">For self-hosted instances enter the full domain, e.g. <code>gitlab.myuni.edu</code>.</small>
-            </div>
-            <div class="form-group">
-                <label for="gitlab_username"><strong>Username</strong></label>
-                <input type="text" class="form-control" id="gitlab_username" name="gitlab_username"
-                       value="{{ user_profile.gitlab_username }}" placeholder="e.g. jsmith">
-            </div>
-            <div class="form-group">
-                <label for="gitlab_token"><strong>Personal Access Token</strong></label>
-                <input type="password" class="form-control" id="gitlab_token" name="gitlab_token"
-                       value="{{ user_profile.gitlab_token }}" placeholder="glpat-xxxxxxxxxxxxxxxxxxxx">
-                <small class="form-text text-muted">
-                    Create a token at
-                    <a href="https://gitlab.com/-/user_settings/personal_access_tokens" target="_blank">
-                        GitLab &gt; Settings &gt; Access Tokens</a>
-                    (or your instance's equivalent) with <code>read_repository</code> and <code>api</code> scopes.
-                </small>
-            </div>
-            {% if user_profile.role != 'ta' %}
-            <hr>
-            <h6>Student sign-in
-                {% if gitlab_app %}<span class="badge badge-success ml-1">Set up</span>{% else %}<span class="badge badge-secondary ml-1">Not set up</span>{% endif %}
-            </h6>
-            <p class="small text-muted">Lets students sign in with GitLab for exams and the coding recorder, in all your courses.
-                In GitLab: <strong>Edit profile &rarr; Access &rarr; Applications &rarr; Add new application</strong>.
-                Use the redirect URI <code>{{ gitlab_app_callback }}</code>, keep <strong>Confidential</strong> ticked, and choose only the <code>read_user</code> scope.</p>
-            <div class="form-group">
-                <label for="gitlab_app_id"><strong>Application ID</strong></label>
-                <input type="text" class="form-control" id="gitlab_app_id" name="gitlab_app_id" maxlength="255"
-                       value="{{ gitlab_app.client_id }}" autocomplete="off">
-            </div>
-            <div class="form-group">
-                <label for="gitlab_app_secret"><strong>Secret</strong></label>
-                <input type="password" class="form-control" id="gitlab_app_secret" name="gitlab_app_secret" maxlength="255"
-                       autocomplete="new-password" placeholder="{% if gitlab_app %}Saved. Leave empty to keep it.{% endif %}">
-            </div>
-            {% endif %}
-        </div>
-    </div>
-
-    <!-- ── GitHub Section ──────────────────────────────────────── -->
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">
-                <i class="fa fa-github"></i> GitHub
-                {% if user_profile.github_enabled %}
-                    <span class="badge badge-success ml-2">Active</span>
-                {% endif %}
-            </h5>
-            <div class="custom-control custom-switch">
-                <input type="checkbox" class="custom-control-input" id="github_enabled"
-                       name="github_enabled" {% if user_profile.github_enabled %}checked{% endif %}
-                       onchange="document.getElementById('github-fields').style.display = this.checked ? 'block' : 'none';">
-                <label class="custom-control-label" for="github_enabled">Enabled</label>
-            </div>
-        </div>
-        <div class="card-body" id="github-fields" style="display: {% if user_profile.github_enabled %}block{% else %}none{% endif %};">
-            <div class="form-group">
-                <label><strong>Instance</strong></label>
-                <p class="form-control-plaintext">github.com</p>
-            </div>
-            <div class="form-group">
-                <label for="github_username"><strong>Username</strong></label>
-                <input type="text" class="form-control" id="github_username" name="github_username"
-                       value="{{ user_profile.github_username }}" placeholder="e.g. jsmith">
-            </div>
-            <div class="form-group">
-                <label for="github_token"><strong>Personal Access Token</strong></label>
-                <input type="password" class="form-control" id="github_token" name="github_token"
-                       value="{{ user_profile.github_token }}" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx">
-                <small class="form-text text-muted">
-                    Create a token at
-                    <a href="https://github.com/settings/tokens" target="_blank">
-                        GitHub &gt; Settings &gt; Developer settings &gt; Tokens</a>
-                    with <code>repo</code> scope.
-                </small>
-            </div>
-        </div>
-    </div>
-
-    <!-- ── LLM (AI Feedback) Section ─────────────────────────── -->
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">
-                <i class="fa fa-robot"></i> LLM / AI Feedback
-                {% if user_profile.llm_enabled %}
-                    <span class="badge badge-success ml-2">Active</span>
-                {% endif %}
-            </h5>
-            <div class="custom-control custom-switch">
-                <input type="checkbox" class="custom-control-input" id="llm_enabled"
-                       name="llm_enabled" {% if user_profile.llm_enabled %}checked{% endif %}
-                       onchange="document.getElementById('llm-fields').style.display = this.checked ? 'block' : 'none';">
-                <label class="custom-control-label" for="llm_enabled">Enabled</label>
-            </div>
-        </div>
-        <div class="card-body" id="llm-fields" style="display: {% if user_profile.llm_enabled %}block{% else %}none{% endif %};">
-            <div class="form-group">
-                <label for="llm_endpoint_url"><strong>API Endpoint URL</strong></label>
-                <input type="text" class="form-control" id="llm_endpoint_url" name="llm_endpoint_url"
-                       value="{{ user_profile.llm_endpoint_url|default:'https://api.openai.com/v1' }}"
-                       placeholder="https://api.openai.com/v1">
-                <small class="form-text text-muted">
-                    OpenAI-compatible endpoint. Works with OpenAI, Azure OpenAI, Ollama, LM Studio,
-                    vLLM, or any <code>/v1/chat/completions</code> compatible server.
-                    For Ollama use: <code>http://localhost:11434/v1</code>
-                </small>
-            </div>
-            <div class="form-group">
-                <label for="llm_api_key"><strong>API Key</strong></label>
-                <input type="password" class="form-control" id="llm_api_key" name="llm_api_key"
-                       value="{{ user_profile.llm_api_key }}" placeholder="sk-xxxxxxxxxxxxxxxxxxxx">
-                <small class="form-text text-muted">
-                    Your API key. For Ollama/local models, you can enter any value (e.g. "ollama").
-                </small>
-            </div>
-            <div class="form-group">
-                <label for="llm_model"><strong>Model</strong></label>
-                <div class="input-group">
-                    <input type="text" class="form-control" id="llm_model" name="llm_model"
-                           value="{{ user_profile.llm_model|default:'gpt-4o-mini' }}"
-                           placeholder="gpt-4o-mini" list="llm_model_list" autocomplete="off">
-                    <div class="input-group-append">
-                        <button class="btn btn-outline-secondary" type="button" id="fetchModelsBtn"
-                                onclick="fetchModels()">
-                            <i class="fa fa-sync"></i> Fetch Models
-                        </button>
-                    </div>
-                </div>
-                <datalist id="llm_model_list"></datalist>
-                <small class="form-text text-muted" id="modelStatus"></small>
-                <small class="form-text text-muted">
-                    Click <strong>Fetch Models</strong> after entering your endpoint URL and API key to get
-                    a list of available models, or type a model name manually
-                    (e.g. <code>gpt-4o-mini</code>, <code>llama3</code>).
-                </small>
-            </div>
-            <div class="alert alert-info mb-0">
-                <strong>How it works:</strong> After each student's code is graded, the LLM receives the
-                student's code and test results (but NOT the test source code) and generates pedagogical
-                guidance. This guidance helps students understand what went wrong without revealing solutions.
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Notifications Section ─────────────────────────────── -->
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">
-                <i class="fa fa-envelope"></i> Notifications
-            </h5>
-        </div>
-        <div class="card-body">
-            <div class="custom-control custom-switch mb-3">
-                <input type="checkbox" class="custom-control-input" id="notify_students"
-                       name="notify_students" {% if user_profile.notify_students %}checked{% endif %}
-                       onchange="document.getElementById('notification-api-key-field').style.display = this.checked ? 'block' : 'none';">
-                <label class="custom-control-label" for="notify_students">
-                    <strong>Notify students when repo is created</strong>
-                </label>
-            </div>
-            <small class="form-text text-muted">
-                When enabled, an email will be sent to each student when their repository is created,
-                telling them the repo URL and which course/assignment it belongs to.
-            </small>
-            <div id="notification-api-key-field" style="display: {% if user_profile.notify_students %}block{% else %}none{% endif %};">
-                <div class="form-group mt-3">
-                    <label for="notification_api_key"><strong>Resend API Key</strong></label>
-                    <input type="password" class="form-control" id="notification_api_key" name="notification_api_key"
-                           value="{{ user_profile.notification_api_key }}" placeholder="re_xxxxxxxxxxxxxxxxxxxx">
-                    <small class="form-text text-muted">
-                        Create an API key at
-                        <a href="https://resend.com/api-keys" target="_blank">resend.com/api-keys</a>.
-                        Required for sending emails to students.
-                    </small>
-                </div>
-                <div class="form-group">
-                    <label for="notification_from_email"><strong>From Address</strong> <span class="text-muted">(optional)</span></label>
-                    <input type="text" class="form-control" id="notification_from_email" name="notification_from_email"
-                           value="{{ user_profile.notification_from_email }}"
-                           placeholder="Athina &lt;noreply@yourdomain.edu&gt;">
-                    <small class="form-text text-muted">
-                        A sender address verified in Resend. Leave blank to use Resend's sandbox sender
-                        (<code>onboarding@resend.dev</code>), which can only deliver to your own account email.
-                    </small>
-                </div>
-                <div class="form-group">
-                    <label for="notification_reply_to"><strong>Reply-To Address</strong> <span class="text-muted">(optional)</span></label>
-                    <input type="text" class="form-control" id="notification_reply_to" name="notification_reply_to"
-                           value="{{ user_profile.notification_reply_to }}"
-                           placeholder="Instructor &lt;you@university.edu&gt;">
-                    <small class="form-text text-muted">
-                        Where student replies are sent. Use this to route replies to your real inbox
-                        while still sending from a verified <em>From</em> address. This address does
-                        <strong>not</strong> need to be verified in Resend. Leave blank to send replies
-                        to the From address.
-                    </small>
-                </div>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="testResendBtn"
-                        onclick="testResend()">
-                    <i class="fa fa-paper-plane"></i> Send Test Email
-                </button>
-                <small class="form-text text-muted" id="resendStatus"></small>
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Password Section ────────────────────────────────────── -->
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">
-                <i class="fa fa-lock"></i> Password
-            </h5>
-        </div>
-        <div class="card-body">
-            <p class="text-muted">Change your login password. Leave blank to keep the current password.</p>
-            <div class="form-group">
-                <label for="current_password"><strong>Current Password</strong></label>
-                <input type="password" class="form-control" id="current_password" name="current_password"
-                       placeholder="Enter current password">
-            </div>
-            <div class="form-group">
-                <label for="new_password"><strong>New Password</strong></label>
-                <input type="password" class="form-control" id="new_password" name="new_password"
-                       placeholder="Enter new password">
-            </div>
-            <div class="form-group">
-                <label for="confirm_password"><strong>Confirm New Password</strong></label>
-                <input type="password" class="form-control" id="confirm_password" name="confirm_password"
-                       placeholder="Confirm new password">
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Display Section ──────────────────────────────────────── -->
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">
-                <i class="fa fa-clock-o"></i> Display
-            </h5>
-        </div>
-        <div class="card-body">
-            <div class="form-group">
-                <label for="timezone"><strong>Timezone</strong></label>
-                <select class="form-control" id="timezone" name="timezone">
-                    <option value="auto" {% if user_profile.timezone == 'auto' or not user_profile.timezone %}selected{% endif %}>
-                        Automatic (use my browser's timezone)
-                    </option>
-                </select>
-                <small class="form-text text-muted">
-                    Controls how dates such as the last graded commit are shown.
-                    <span id="tz-detected"></span>
-                    Choose <em>Automatic</em> to follow whatever timezone this browser is in.
-                </small>
-            </div>
-        </div>
-    </div>
-
-    <button type="submit" class="btn btn-primary">Save</button>
-    <a class="btn btn-secondary" href="javascript:history.back()">Back</a>
+    <input type="hidden" name="section" value="password">
+    <input type="text" name="username" value="{{ user.username }}" autocomplete="username" hidden>
+    <h2>Password</h2>
+    <div class="field"><label for="current_password">Current password</label>
+        <input type="password" class="form-control w-medium" id="current_password" name="current_password" autocomplete="current-password" required></div>
+    <div class="field"><label for="new_password">New password</label>
+        <p class="hint" id="new_password_hint">At least 8 characters.</p>
+        <input type="password" class="form-control w-medium" id="new_password" name="new_password" autocomplete="new-password" minlength="8" aria-describedby="new_password_hint" required></div>
+    <div class="field"><label for="confirm_password">New password again</label>
+        <input type="password" class="form-control w-medium" id="confirm_password" name="confirm_password" autocomplete="new-password" required></div>
+    <button class="btn btn-outline-secondary">Change password</button>
 </form>
 </div>
-
-<script>
-(function () {
-    // Populate the timezone list from the browser's own zone database, so there is
-    // no server-side list to keep in sync, and add the browser zone as a convenient
-    // option. Values are IANA names, which is what the middleware expects.
-    var select = document.getElementById('timezone');
-    if (!select) { return; }
-
-    var current = "{{ user_profile.timezone|default:'auto'|escapejs }}";
-    var zones = [];
-    try {
-        if (typeof Intl !== 'undefined' && Intl.supportedValuesOf) {
-            zones = Intl.supportedValuesOf('timeZone');
-        }
-    } catch (e) { zones = []; }
-    var detected = '';
-    try { detected = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { detected = ''; }
-    if (detected && zones.indexOf(detected) === -1) { zones.unshift(detected); }
-
-    var hint = document.getElementById('tz-detected');
-    if (hint && detected) { hint.textContent = 'Detected: ' + detected + '.'; }
-
-    zones.forEach(function (z) {
-        var opt = document.createElement('option');
-        opt.value = z;
-        opt.textContent = z;
-        if (z === current) { opt.selected = true; }
-        select.appendChild(opt);
-    });
-
-    // Persist the browser zone in a cookie so 'auto' works, and tell the server
-    // immediately if an already-rendered page used a different zone.
-    if (detected) {
-        document.cookie = 'tz=' + encodeURIComponent(detected) + ';path=/;max-age=31536000;samesite=Lax';
-        if (current === 'auto' && '{{ tz_used|default:"" }}' && '{{ tz_used }}' !== detected) {
-            // The page was rendered in another zone; reload once so dates are correct.
-            if (sessionStorage.getItem('tz-reloaded-' + detected) !== '1') {
-                sessionStorage.setItem('tz-reloaded-' + detected, '1');
-                window.location.reload();
-            }
-        }
-    }
-})();
-</script>
-
-<script>
-function fetchModels() {
-    var endpointUrl = document.getElementById('llm_endpoint_url').value.trim();
-    var apiKey = document.getElementById('llm_api_key').value.trim();
-    var statusEl = document.getElementById('modelStatus');
-    var inputEl = document.getElementById('llm_model');
-    var datalistEl = document.getElementById('llm_model_list');
-    var btn = document.getElementById('fetchModelsBtn');
-
-    if (!endpointUrl || !apiKey) {
-        statusEl.textContent = 'Please enter both the endpoint URL and API key first.';
-        statusEl.className = 'form-text text-danger';
-        return;
-    }
-
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Fetching...';
-    statusEl.textContent = 'Fetching models from endpoint...';
-    statusEl.className = 'form-text text-muted';
-
-    var url = '{% url "accounts:llm_models" %}?endpoint_url=' + encodeURIComponent(endpointUrl) + '&api_key=' + encodeURIComponent(apiKey);
-
-    fetch(url)
-        .then(function(resp) { return resp.json(); })
-        .then(function(data) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa fa-sync"></i> Fetch Models';
-
-            if (data.error) {
-                statusEl.textContent = data.error;
-                statusEl.className = 'form-text text-danger';
-                return;
-            }
-
-            if (!data.models || data.models.length === 0) {
-                statusEl.textContent = 'No models found. You can type a model name manually.';
-                statusEl.className = 'form-text text-warning';
-                return;
-            }
-
-            // Populate the datalist for autocomplete suggestions
-            datalistEl.innerHTML = '';
-            for (var i = 0; i < data.models.length; i++) {
-                var opt = document.createElement('option');
-                opt.value = data.models[i].id;
-                datalistEl.appendChild(opt);
-            }
-
-            inputEl.focus();
-            inputEl.click();
-            statusEl.textContent = data.models.length + ' model(s) loaded. Start typing to see suggestions, or pick one from the list.';
-            statusEl.className = 'form-text text-success';
-        })
-        .catch(function(err) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa fa-sync"></i> Fetch Models';
-            statusEl.textContent = 'Error: ' + err.message;
-            statusEl.className = 'form-text text-danger';
-        });
-}
-
-function testResend() {
-    var apiKey = document.getElementById('notification_api_key').value.trim();
-    var fromEmail = document.getElementById('notification_from_email').value.trim();
-    var replyTo = document.getElementById('notification_reply_to').value.trim();
-    var statusEl = document.getElementById('resendStatus');
-    var btn = document.getElementById('testResendBtn');
-
-    if (!apiKey) {
-        statusEl.textContent = 'Enter your Resend API key first.';
-        statusEl.className = 'form-text text-danger';
-        return;
-    }
-
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Sending...';
-    statusEl.textContent = 'Sending test email...';
-    statusEl.className = 'form-text text-muted';
-
-    var body = new FormData();
-    body.append('api_key', apiKey);
-    body.append('from_email', fromEmail);
-    body.append('reply_to', replyTo);
-    body.append('csrfmiddlewaretoken', '{{ csrf_token }}');
-
-    fetch('{% url "accounts:test_resend" %}', {
-        method: 'POST',
-        body: body,
-        headers: {'X-CSRFToken': '{{ csrf_token }}'}
-    })
-        .then(function(resp) { return resp.json(); })
-        .then(function(data) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa fa-paper-plane"></i> Send Test Email';
-            if (data.ok) {
-                statusEl.textContent = 'Test email sent to ' + data.to + '. Check your inbox.';
-                statusEl.className = 'form-text text-success';
-            } else {
-                statusEl.textContent = data.error || 'Failed to send test email.';
-                statusEl.className = 'form-text text-danger';
-            }
-        })
-        .catch(function(err) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa fa-paper-plane"></i> Send Test Email';
-            statusEl.textContent = 'Error: ' + err.message;
-            statusEl.className = 'form-text text-danger';
-        });
-}
-</script>
 {% endblock %}

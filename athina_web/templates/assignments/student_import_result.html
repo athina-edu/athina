@@ -1,20 +1,43 @@
-{% extends 'base.html' %}
-{% block title %}Import Complete{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_list' %}">Courses</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></li>
-        <li class="breadcrumb-item active">Import Complete</li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% extends 'base.html' %}{% load ui %}
+{% block title %}Import result - {{ course.name }}{% endblock %}
+{% block header %}{% course_header course 'students' %}{% endblock %}
 {% block content %}
-<div class="mt-2">
-<h4>Import Complete</h4>
-<p>{{ created }} student(s) were added to {{ course.name }}.</p>
-<a class="btn btn-info" href="{% url 'assignments:student_list' course_id=course.pk %}">View Students</a>
-<a class="btn btn-secondary" href="{% url 'assignments:course_detail' course_id=course.pk %}">Back to Course</a>
+{% if not result %}
+<h2>No recent import</h2>
+<p>There is no import result to show. If you started one, check the student list to see who was added.</p>
+{% elif result.status == 'error' %}
+<h2>The import stopped</h2>
+<div class="alert alert-danger" role="alert">
+    The import stopped before it finished, so some students may be missing. Check the student
+    list, then import again. Students already in the course are not changed.
+</div>
+{% else %}
+<h2>{% if result.created %}{{ result.created }} student{{ result.created|pluralize }} added{% else %}No new students added{% endif %}</h2>
+{% if result.failed %}
+<div class="alert alert-danger" role="alert">
+    <strong>{{ result.failed|length }} student{{ result.failed|length|pluralize }} could not be added.</strong>
+    Import {{ result.failed|length|pluralize:"this address,these addresses" }} again:
+    <ul class="mb-0 long-list">{% for email in result.failed %}<li>{{ email }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if result.unreadable %}
+<div class="alert alert-warning" role="alert">
+    <strong>{{ result.unreadable|length }} line{{ result.unreadable|length|pluralize }} skipped</strong>
+    because {{ result.unreadable|length|pluralize:"it does,they do" }} not start with an email address:
+    <ul class="mb-0 long-list">{% for line in result.unreadable %}<li>Line {{ line.number }}: {{ line.text }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if result.skipped %}
+<p>{{ result.skipped }} {{ result.skipped|pluralize:"address was,addresses were" }} already in the course or listed twice. Nothing was changed for {{ result.skipped|pluralize:"it,them" }}.</p>
+{% endif %}
+{% if result.created %}
+<p>{% if assignments %}Next, create their repositories. Choose an assignment:
+    {% for a in assignments %}<a href="{% url 'assignments:assignment_students' assignment_id=a.pk %}">{{ a.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+    {% else %}Repositories are created for each assignment. This course has no assignments yet.{% endif %}</p>
+{% endif %}
+{% endif %}
+<div class="actions mt-4">
+    <a class="btn btn-primary" href="{% url 'assignments:student_list' course_id=course.pk %}">View students</a>
+    <a class="btn btn-outline-secondary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">Import {% if result.created %}more {% endif %}students</a>
 </div>
 {% endblock %}

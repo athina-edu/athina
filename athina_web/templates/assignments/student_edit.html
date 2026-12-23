@@ -1,24 +1,17 @@
-{% extends 'base.html' %}
-{% block title %}Edit Student - {{ student.email }}{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_list' %}">Courses</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'assignments:student_list' course_id=course.pk %}">Students</a></li>
-        <li class="breadcrumb-item active">Edit {{ student.email }}</li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% extends 'base.html' %}{% load ui %}
+{% block title %}{% if form.errors %}Error: {% endif %}Edit {{ student.email }} - {{ course.name }}{% endblock %}
+{% block header %}{% course_header course 'students' %}{% endblock %}
 {% block content %}
-<div class="mt-2 form-control">
-<h4>Edit Student: {{ student.email }}</h4>
+<div class="narrow">
+<h2>Edit {{ student.email }}</h2>
 <form method="post">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button class="btn btn-primary" type="submit">Save Changes</button>
-    <a class="btn btn-secondary" href="{% url 'assignments:student_list' course_id=course.pk %}">Cancel</a>
+    {% include 'ui/form_errors.html' %}
+    {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+    <div class="actions">
+        <button class="btn btn-primary">Save</button>
+        <a class="btn btn-outline-secondary" href="{% url 'assignments:student_list' course_id=course.pk %}">Cancel</a>
+    </div>
 </form>
 </div>
 {% endblock %}

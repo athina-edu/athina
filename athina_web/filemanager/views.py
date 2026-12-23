@@ -27,6 +27,22 @@ def _tail_lines(text, max_lines):
     return "\n".join(lines[dropped:]), dropped
 
 
+def _place(request, inner_path):
+    """Where the visitor is, for the page header: the path's parts, and the
+    assignment whose folder it is (its name is the first part)."""
+    from athina_web.assignments.models import Assignment
+    from athina_web.assignments.views import _user_can_access_course
+    names = [name for name in inner_path.split('/') if name]
+    parts = [{'name': name, 'path': utils.slashes_encode('/'.join(names[:n + 1]))}
+             for n, name in enumerate(names)]
+    assignment = Assignment.objects.select_related('course').filter(
+        name=names[0], owner=utils.resolve_owner_id(request)).first() if names else None
+    if assignment and assignment.owner != request.user.id \
+            and not _user_can_access_course(request.user, assignment.course):
+        assignment = None
+    return {'parts': parts, 'assignment': assignment}
+
+
 @login_required
 def index(request, **kwargs):
     inner_path = kwargs.get('inner_path', None)
@@ -54,16 +70,17 @@ def index(request, **kwargs):
             path = utils.slashes_encode("%s" % file)
         else:
             path = utils.slashes_encode("%s/%s" % (inner_path, file))
-        date_modified = datetime.datetime.fromtimestamp(int(os.path.getmtime("%s/%s" % (full_path, file)))).isoformat()
+        date_modified = datetime.datetime.fromtimestamp(int(os.path.getmtime("%s/%s" % (full_path, file))), tz=datetime.timezone.utc)
         if file != ".git":  # hide .git
             results.append({"name": file, "path": path, "isfile": isfile, "date_modified": date_modified})
 
     previous_dir_path = "|".join(inner_path_hyphened.split("|")[:len(inner_path_hyphened.split("|"))-1])
     if previous_dir_path != "":
         results.append({"name": "..", "path": previous_dir_path, "isfile": False, "date_modified": ""})
-    results = sorted(results, key=lambda x: x['isfile'])
+    results = sorted(results, key=lambda x: (x['name'] != '..', x['isfile'], x['name'].lower()))
     return render(request, 'filemanager/filemanager.html', {"results": results, "inner_path": inner_path,
-                                                            "inner_path_hyphened": inner_path_hyphened})
+                                                            "inner_path_hyphened": inner_path_hyphened,
+                                                            **_place(request, inner_path)})
 
 
 @login_required
@@ -124,5 +141,6 @@ def view_file(request, **kwargs):
     return render(request, 'filemanager/view_file.html', {"file_contents": file_contents, "inner_path": inner_path,
                                                           "is_log": is_log,
                                                           "truncated_lines": truncated_lines,
-                                                          "inner_path_hyphened": inner_path_hyphened})
+                                                          "inner_path_hyphened": inner_path_hyphened,
+                                                          **_place(request, inner_path)})
 

@@ -1,19 +1,19 @@
-<!-- templates/registration/login.html -->
 {% extends 'base.html' %}
-
-{% block title %}Login{% endblock %}
-
+{% block title %}{% if form.errors %}Error: {% endif %}Log in{% endblock %}
 {% block content %}
-<div class="mt-2" style="max-width: 400px;">
-<h2>Login</h2>
+<div class="w-medium login">
+<h1>Log in to Athina</h1>
 <form method="post">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <div class="form-group form-check">
-    <input type="checkbox" class="form-check-input" id="remember_me" name="remember_me" checked>
-    <label class="form-check-label" for="remember_me">Keep me logged in for 30 days</label>
-  </div>
-  <button type="submit" class="btn btn-primary">Login</button>
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% if form.errors %}<div class="alert alert-danger" role="alert">That username and password do not match. Both are case-sensitive.</div>{% endif %}
+    <div class="field"><label for="id_username">Username</label>
+        <input class="form-control" type="text" name="username" id="id_username" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="150" autofocus required></div>
+    <div class="field"><label for="id_password">Password</label>
+        <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required></div>
+    <div class="field field-check"><input type="checkbox" id="remember_me" name="remember_me" checked><div><label for="remember_me">Keep me logged in for 30 days</label></div></div>
+    <button class="btn btn-primary">Log in</button>
 </form>
+<p class="hint mt-4">Forgot your password? Ask the person who gave you this account to reset it. Students do not need an account: use the link from your instructor.</p>
 </div>
 {% endblock %}

@@ -1,27 +1,27 @@
-{% extends 'base.html' %}
-{% block late_styles %}{% load exam_tags %}<link rel="stylesheet" href="{% exam_asset 'staff.css' %}">{% endblock %}
-{% block title %}Question - {{ exam.name }}{% endblock %}
-{% block breadcrumbs %}{% include 'exams/crumbs.html' with here='Question' %}{% endblock %}
+{% extends 'base.html' %}{% load exam_tags static ui %}
+{% block late_styles %}<link rel="stylesheet" href="{% exam_asset 'staff.css' %}">{% endblock %}
+{% block title %}{% if form.errors %}Error: {% endif %}Question - {{ exam.name }}{% endblock %}
+{% block header %}{% exam_header exam 'questions' %}{% endblock %}
 {% block content %}
-<div class="mt-2 col-lg-8 p-0">
-<h4>{% if item.pk %}Edit question{% else %}New question{% endif %}</h4>
+<div class="narrow">
+<h2>{% if item.pk %}Edit question{% else %}New question{% endif %}</h2>
 {% if used %}<div class="alert alert-info">Students have started. Corrections change existing scores at once.</div>{% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
-{% for e in form.non_field_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
-{% include 'exams/field.html' with field=form.kind %}
-{% include 'exams/field.html' with field=form.text %}
-<fieldset class="form-group"><legend class="col-form-label pt-0">Answers <small class="text-muted">Tick the correct ones. For true / false, tick row 1 if the statement is true or row 2 if it is false.</small></legend>
-{% for text, right in form.option_rows %}<div class="input-group mb-1"><div class="input-group-prepend"><div class="input-group-text">{{ right }}</div></div>{{ text }}</div>{% endfor %}</fieldset>
-{% include 'exams/field.html' with field=form.points %}
-{% include 'exams/field.html' with field=form.partial %}
-{% include 'exams/field.html' with field=form.pool %}
+{% include 'ui/form_errors.html' %}
+{% include 'ui/field.html' with field=form.kind %}
+{% include 'ui/field.html' with field=form.text %}
+<fieldset class="field"><legend>Answers</legend><p class="hint">Tick the correct ones. Rows you leave empty are not used. For true / false, tick row 1 if the statement is true or row 2 if it is false.</p>
+{% for text, right in form.option_rows %}<div class="option-row">{{ right }}{{ text }}</div>{% endfor %}</fieldset>
+{% include 'ui/field.html' with field=form.points %}
+{% include 'ui/field.html' with field=form.partial %}
+{% include 'ui/field.html' with field=form.pool %}
 {% if item.image %}<p><img class="img-fluid" style="max-height:200px" src="{% url 'exams:question_picture' exam_id=exam.pk question_id=item.pk %}" alt="{{ item.image_alt }}"></p>
-{% include 'exams/field.html' with field=form.remove_picture %}{% endif %}
-{% include 'exams/field.html' with field=form.picture %}
-{% include 'exams/field.html' with field=form.image_alt %}
-{% include 'exams/field.html' with field=form.voided %}
-<button class="btn btn-primary">Save</button>
-{% if not used %}<button class="btn btn-outline-primary" name="another" value="1">Save and add another</button>{% endif %}
-<a class="btn btn-secondary" href="{% url 'exams:questions' exam_id=exam.pk %}">Cancel</a>
+{% include 'ui/field.html' with field=form.remove_picture %}{% endif %}
+{% include 'ui/field.html' with field=form.picture %}
+{% include 'ui/field.html' with field=form.image_alt %}
+{% include 'ui/field.html' with field=form.voided %}
+<div class="actions"><button class="btn btn-primary">Save</button>
+{% if not used %}<button class="btn btn-outline-secondary" name="another" value="1">Save and add another</button>{% endif %}
+<a class="btn btn-outline-secondary" href="{% url 'exams:questions' exam_id=exam.pk %}">Cancel</a></div>
 </form></div>
 {% endblock %}

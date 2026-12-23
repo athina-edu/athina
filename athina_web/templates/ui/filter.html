@@ -1,0 +1,6 @@
+{% comment %}Filter box for a table; site.js shows it. Pass table= (id) and what=.{% endcomment %}
+<div class="table-filter mb-3" hidden>
+    <label for="filter-{{ table }}">Find {{ what }}</label>
+    <input class="form-control" type="search" id="filter-{{ table }}" data-filter="#{{ table }}" autocomplete="off">
+</div>
+<p class="no-match" id="filter-{{ table }}-none" role="status" hidden>Nothing matches.</p>

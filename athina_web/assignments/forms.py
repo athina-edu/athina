@@ -42,6 +42,13 @@ class AssignmentForm(forms.ModelForm):
             from .views import _get_visible_courses
             self.fields['course'].queryset = _get_visible_courses(user)
         self.fields['git_source'].required = True
+        self.fields['git_source'].label = 'Repository with the tests'
+        self.fields['git_source'].help_text = (
+            'The address you would use to clone it. It holds the configuration and test '
+            'scripts, not student work.')
+        self.fields['active'].label = 'Grade submissions'
+        self.fields['active'].help_text = (
+            'Turn this off to stop grading. Results so far are kept.')
         self.fields['is_group_assignment'].label = 'Group assignment'
         self.fields['is_group_assignment'].help_text = (
             'Students work in groups that share one repository. Leave unchecked for '
@@ -90,6 +97,7 @@ class StudentForm(forms.ModelForm):
                 'class': 'form-control',
             }),
         }
+        labels = {'email': 'Email address', 'gitlab_username': 'GitLab username'}
         help_texts = {
             'email': 'Student email address. The part before @ becomes their username '
                      'and their GitLab account name.',
@@ -126,6 +134,7 @@ class StudentEditForm(forms.ModelForm):
                 'class': 'form-control',
             }),
         }
+        labels = {'email': 'Email address', 'gitlab_username': 'GitLab username'}
         help_texts = {
             'gitlab_username': 'Defaults to the part of the email before @. Change it only '
                                'if the student\'s GitLab account differs — the account must '
@@ -148,8 +157,9 @@ class AssignmentRepoForm(forms.ModelForm):
                 'class': 'form-control',
             }),
         }
+        labels = {'repository_url': 'Repository address'}
         help_texts = {
-            'repository_url': 'Optional. The Git repository the student uses for this '
+            'repository_url': 'The Git repository the student uses for this '
                               'assignment. Leave blank to let provisioning create one.',
         }
 
@@ -159,13 +169,12 @@ class StudentBulkForm(forms.Form):
     emails = forms.CharField(
         widget=forms.Textarea(attrs={
             'rows': 10,
-            'placeholder': 'one@email.com\nanother@email.com,gitlabuser',
+            'class': 'form-control',
+            'spellcheck': 'false',
         }),
-        label='Email addresses (one per line)',
-        help_text='Paste student email addresses, one per line. The part before @ becomes '
-                  'the username and the expected GitLab account name. If a student\'s '
-                  'GitLab account differs, add it after a comma '
-                  '(e.g. "alice@uni.edu,alicegit").',
+        label='Email addresses, one per line',
+        help_text='The part before @ is used as the GitLab username. If a student\'s '
+                  'GitLab username is different, add it after the address.',
     )
 
 
@@ -203,6 +212,7 @@ class StudentGroupForm(forms.ModelForm):
                 'class': 'form-control',
             }),
         }
+        labels = {'name': 'Group name'}
         help_texts = {
             'name': 'A label for your own reference. The repository is named after the '
                     'assignment and the group number, not this name.',

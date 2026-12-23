@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="narrow confirm">
+    <h1>{{ title }}</h1>
+    {% if points|length > 1 %}<ul>{% for point in points %}<li>{{ point }}</li>{% endfor %}</ul>
+    {% else %}{% for point in points %}<p>{{ point }}</p>{% endfor %}{% endif %}
+    <form method="post" class="actions">{% csrf_token %}
+        <button class="btn {% if danger %}btn-danger{% else %}btn-primary{% endif %}" data-busy="Working…">{{ action }}</button>
+        <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+    </form>
+</div>
+{% endblock %}

@@ -1,22 +1,23 @@
-{% extends 'base.html' %}
-{% block title %}Create/Edit Course{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_list' %}">Courses</a></li>
-        <li class="breadcrumb-item active">New Course</li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% extends 'base.html' %}{% load ui %}
+{% block title %}{% if form.errors %}Error: {% endif %}{% if course %}Settings - {{ course.name }}{% else %}New course{% endif %}{% endblock %}
+{% block header %}{% if course %}{% course_header course 'settings' %}{% endif %}{% endblock %}
 {% block content %}
-<div class="mt-2 form-control">
-<h4>Create or Edit Course</h4>
+<div class="narrow">
+{% if not course %}<h1>New course</h1>{% endif %}
 <form method="post">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button class="btn btn-primary" type="submit">Save</button>
-    <input type="button" class="btn btn-secondary" value="Back" onclick="window.history.back();">
+    {% include 'ui/form_errors.html' %}
+    {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+    <div class="actions">
+        <button class="btn btn-primary">{% if course %}Save{% else %}Create course{% endif %}</button>
+        <a class="btn btn-outline-secondary" href="{% if course %}{% url 'assignments:course_detail' course_id=course.pk %}{% else %}{% url 'assignments:assignments' %}{% endif %}">Cancel</a>
+    </div>
 </form>
+{% if course %}
+<div class="danger-zone">
+    <p>Deleting the course removes its students. You can check what goes with it before confirming.</p>
+    <a class="btn btn-outline-danger" href="{% url 'assignments:course_delete' course_id=course.pk %}">Delete course…</a>
+</div>
+{% endif %}
 </div>
 {% endblock %}

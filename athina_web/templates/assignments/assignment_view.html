@@ -1,208 +1,94 @@
-<!-- templates/home.html -->
 {% extends 'base.html' %}
-{% load timezone_tags %}
-
-{% block title %}View Assignment{% endblock %}
-
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'assignments:assignments' %}">Courses</a></li>
-        {% if assignment.course %}
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_detail' course_id=assignment.course.pk %}">{{ assignment.course.name }}</a></li>
-        {% endif %}
-        <li class="breadcrumb-item active">{{ assignment.name }}</li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% load timezone_tags ui %}
+{% block title %}Grades - {{ assignment.name }}{% endblock %}
+{% block head_addition %}<script src="{% asset 'athinaweb/grades.js' %}" defer></script>{% endblock %}
+{% block header %}{% assignment_header assignment 'grades' %}{% endblock %}
 {% block content %}
-<div class="mt-2">
-<div class="mb-3">
-    {% if assignment.course %}
-    <a class="btn btn-secondary" href="{% url 'assignments:course_detail' course_id=assignment.course.pk %}">Back to Course</a>
-    {% else %}
-    <a class="btn btn-secondary" href="{% url 'assignments:assignments' %}">Back to Courses</a>
+<dl class="facts">
+    <div><dt>Due</dt><dd>{% if due_date %}{{ due_date|date:"Y-m-d H:i" }}{% else %}No due date{% endif %}</dd></div>
+    {% if users_len %}
+    <div><dt>Graded</dt><dd id="graded-count">{{ status_counts.graded|default:0 }} of {{ users_len }}</dd></div>
+    {% if status_counts.none %}<div><dt>No repository</dt><dd>{{ status_counts.none }}</dd></div>{% endif %}
     {% endif %}
-    {% comment %}
-    Keep every assignment action reachable from here, so landing on this page
-    is not a dead end.
-    {% endcomment %}
-    <a class="btn btn-info" href="{% url 'filemanager:index' inner_path=assignment.name %}">View Dir</a>
-    <a class="btn btn-info" href="{% url 'assignments:assignment_log' assignment_id=assignment.pk %}">View Log</a>
-    {% if assignment.course %}
-    <a class="btn btn-primary" href="{% url 'assignments:assignment_students' assignment_id=assignment.pk %}">Repositories</a>
-    <a class="btn btn-primary" href="{% url 'assignments:assignment_groups' assignment_id=assignment.pk %}">Groups</a>
-    <a class="btn btn-primary" href="{% url 'recorder:panel' assignment_id=assignment.pk %}">Process (beta)</a>
-    {% endif %}
-    {% if can_manage %}
-    <a class="btn btn-warning" href="{% url 'assignments:assignment_edit' assignment_id=assignment.pk %}">Edit Assignment</a>
-    {% endif %}
-    <a class="btn btn-secondary" href="{% url 'assignments:student_list' course_id=assignment.course.pk %}">Course Students</a>
-</div>
+</dl>
 
-<div class="mb-3">
-    {% if due_date %}
-    <span class="badge badge-info p-2" title="Deadline for accepting commits (your timezone)">
-        Due {{ due_date|date:"Y-m-d H:i" }}
-    </span>
-    {% else %}
-    <span class="badge badge-secondary p-2" title="No deadline is enforced for this assignment">
-        No due date
-    </span>
-    {% endif %}
-</div>
-
-
-    {% if users_len > 0 %}
-    {% if plagiarism_mean %}
-    <div class="alert alert-light border small mb-2">
-        <strong>Plagiarism baseline for this assignment:</strong>
-        the typical student's single highest match is <strong>{{ plagiarism_mean|floatformat:0 }}%</strong>
-        (σ={{ plagiarism_std|floatformat:0 }}%) across {{ plagiarism_checked_count }} checked students.
-        That number is often not low on a short or heavily-templated assignment -- read each
-        row's color below relative to <em>this</em> baseline, not as an absolute score. A student
-        never checked (no submission to compare) does not count toward it.
-    </div>
-    {% endif %}
-    <div class="table-responsive">
-        <table class="table table-striped">
-            <tr>
-                <th>Name</th>
-                <th>Secondary ID</th>
-                <th>Info</th>
-                <th>Grade</th>
-                <th>Last Graded</th>
-                <th title="Max: this student's highest similarity with any other student's submission. Avg: the mean top-match across this assignment's checked students (see the baseline note above). The row is colored by how many standard deviations Max sits above that class baseline, not by a fixed percentage gap.">Plagiarism Max/Avg ⓘ</th>
-                <th>Reports</th>
-                <th>Actions</th>
-            </tr>
-            {% for user in users %}
-            <tr class="{{ user.3 }}">
-                <td>
-                    {{ user.1 }}
-                </td>
-                <td>{{ user.2 }}</td>
-                <td>
-                    {{ user.4 }}
-                    {% if user.3 == 'table-warning' and 'Forced' in user.4 %}
-                    <span class="badge badge-warning ml-1">⏳</span>
-                    {% endif %}
-                </td>
-                <td>{{ user.5 }}</td>
-                <td>
-                    {% if user.14 %}
-                    <span title="Date of the commit that was graded">{{ user.14|as_utc|date:"Y-m-d H:i" }}</span>
-                    {% if user.15 %}
-                    <div class="text-muted small" title="When the last grading run finished">run {{ user.15|as_utc|date:"Y-m-d H:i" }}</div>
-                    {% endif %}
-                    {% else %}
-                    <span class="text-muted">—</span>
-                    {% endif %}
-                </td>
-                <td class="{{ user.17 }}" title="{{ user.18 }}">{{ user.9 }} / {{ user.10 }}</td>
-                <td>
-                    <div class="btn-group btn-group-sm" role="group">
-                        <a class="btn btn-outline-primary" href="{% url 'assignments:assignment_report' assignment_id=assignment.pk user_id=user.0 report_type='test' %}">📋 Test</a>
-                        <a class="btn btn-outline-secondary" href="{% url 'assignments:assignment_report' assignment_id=assignment.pk user_id=user.0 report_type='plagiarism' %}" target="_blank" rel="noopener noreferrer">🔍 Plagiarism</a>
-                        {% if can_override %}
-                        <a class="btn btn-outline-warning" title="Adjust individual test scores and post them"
-                           href="{% url 'assignments:assignment_overrides' assignment_id=assignment.pk user_id=user.0 %}">✏️ Adjust</a>
-                        {% endif %}
-                    </div>
-                </td>
-                <td>
-                    <div class="btn-group btn-group-sm" role="group">
-                        {% if user.11 %}
-                        <button class="btn btn-success" onclick="showGuidance('{{ user.0 }}', '{% url 'assignments:assignment_guidance' assignment_id=assignment.pk user_id=user.0 %}')">🤖 AI Guidance</button>
-                        {% endif %}
-                        {% if user.16 %}
-                        <a class="btn btn-secondary" href="{{ user.16 }}" target="_blank" rel="noopener noreferrer">📦 Repo</a>
-                        {% endif %}
-                        {% if gitlab_output and user.13 %}
-                        <a class="btn btn-info" href="{{ user.13 }}" target="_blank">🦊 GitLab</a>
-                        {% endif %}
-                        {% if can_force %}<a class="btn btn-warning" href="{% url 'assignments:assignment_force' assignment_id=assignment.pk user_id=user.0 %}">🔄 Force Rerun</a>{% endif %}
-                    </div>
-                </td>
-            </tr>
-            {% endfor %}
-        </table>
-    </div>
-    {% else %}
-    <div class="alert alert-secondary">
-        No submissions recorded yet for <strong>{{ assignment.name }}</strong>.
-        Provision repositories for your students, then they will appear here once
-        they push code and grading has run.
-        {% if assignment.course %}
-        <div class="mt-2">
-            <a class="btn btn-warning btn-sm" href="{% url 'assignments:assignment_students' assignment_id=assignment.pk %}">Provision Repositories</a>
-        </div>
+{% if users_len %}
+{% if plagiarism_mean %}
+<details class="explain">
+    <summary>How to read similarity: a typical highest match here is {{ plagiarism_mean|floatformat:0 }}%</summary>
+    <p>Similarity is each student's single closest match with a classmate. Short or templated
+        assignments give everyone a high number, so compare a student with the class, not with zero.</p>
+    <p>Across {{ plagiarism_checked_count }} checked student{{ plagiarism_checked_count|pluralize }} the average is
+        {{ plagiarism_mean|floatformat:0 }}%, with a standard deviation of {{ plagiarism_std|floatformat:0 }} points.
+        “High” marks a student one standard deviation or more above that average, “Very high” two or more.
+        A mark is a reason to look at the code, not a verdict.</p>
+    <p><a href="{% url 'assignments:assignment_report' assignment_id=assignment.pk user_id=users.0.0 report_type='plagiarism' %}" target="_blank" rel="noopener noreferrer">Open the full similarity report</a> (new tab)</p>
+</details>
+{% endif %}
+{% if users_len > 8 %}{% include 'ui/filter.html' with table='grades' what='a student' %}{% endif %}
+<div class="table-responsive">
+<table class="table" id="grades" data-refresh>
+    <thead><tr>
+        <th scope="col">Student</th>
+        <th scope="col">Status</th>
+        <th scope="col" class="num">Grade</th>
+        <th scope="col">Similarity</th>
+        <th scope="col">Results</th>
+        <th scope="col">Code</th>
+        {% if can_override or can_force %}<th scope="col">Actions</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for row in users %}
+    <tr>
+        <th scope="row">{{ row.1 }}{% if row.2 and row.2 != row.1 %}<span class="sub">{{ row.2 }}</span>{% endif %}</th>
+        <td class="text-nowrap">
+            {% if row.3 == 'graded' %}<span class="status status-good">Graded</span>
+            {% elif row.3 == 'running' %}<span class="status status-info">Tests requested</span>
+            {% elif row.3 == 'none' %}<span class="status status-bad">No repository</span>
+            {% elif row.15 %}<span class="status status-warn">New commit, not tested</span>
+            {% else %}<span class="status status-warn">Not graded</span>{% endif %}
+            {% if row.14 %}<span class="sub">Commit {{ row.14|as_utc|date:"Y-m-d H:i" }}</span>{% endif %}
+            {% if row.15 %}<span class="sub">Tested {{ row.15|as_utc|date:"Y-m-d H:i" }}</span>{% endif %}
+        </td>
+        <td class="num">{{ row.5|default_if_none:"–" }}</td>
+        <td title="{{ row.18 }}">{% if row.9 %}{{ row.9 }}%
+            {% if 'danger' in row.17 %}<span class="status status-bad">Very high</span>{% elif 'warning' in row.17 %}<span class="status status-warn">High</span>{% endif %}
+            {% else %}<span class="text-muted">Not checked</span>{% endif %}</td>
+        <td><div class="row-actions">
+            {% if row.6 %}<a href="{% url 'assignments:assignment_report' assignment_id=assignment.pk user_id=row.0 report_type='test' %}">Report<span class="sr-only"> for {{ row.1 }}</span></a>{% endif %}
+            {% if row.11 %}<button type="button" class="btn-text" data-guidance="{% url 'assignments:assignment_guidance' assignment_id=assignment.pk user_id=row.0 %}" data-student="{{ row.1 }}">AI feedback<span class="sr-only"> for {{ row.1 }}</span></button>{% endif %}
+        </div></td>
+        <td><div class="row-actions">
+            {% if row.16 %}<a href="{{ row.16 }}" target="_blank" rel="noopener noreferrer">Repository<span class="sr-only"> of {{ row.1 }}, new tab</span></a>{% endif %}
+            {% if gitlab_output and row.13 %}<a href="{{ row.13 }}" target="_blank" rel="noopener noreferrer">Issues<span class="sr-only"> of {{ row.1 }}, new tab</span></a>{% endif %}
+        </div></td>
+        {% if can_override or can_force %}
+        <td><div class="row-actions">
+            {% if can_override and row.6 %}<a href="{% url 'assignments:assignment_overrides' assignment_id=assignment.pk user_id=row.0 %}">Adjust<span class="sr-only"> scores of {{ row.1 }}</span></a>{% endif %}
+            {% if can_force and row.12 %}<form method="post" action="{% url 'assignments:assignment_force' assignment_id=assignment.pk user_id=row.0 %}">{% csrf_token %}<button class="btn-text">Run again<span class="sr-only"> for {{ row.1 }}</span></button></form>{% endif %}
+        </div></td>
         {% endif %}
-    </div>
-    {% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
 </div>
+<p class="meta mt-3" id="refresh-note" hidden>New results appear here by themselves.</p>
 
-<script>
-(function () {
-    "use strict";
-
-    var REFRESH_MS = 15000;
-    var modalOpen = false;
-
-    // This script tag is emitted ABOVE the modal markup, so the element does not
-    // exist yet. Bind once the document is parsed — binding immediately would
-    // attach the handlers to nothing and the guard below would never arm.
-    $(function () {
-        // Bootstrap 4 fires these after the show/hide animation, so the flag
-        // reflects what the instructor actually sees. ('hide.bs.modal' would
-        // clear it while the modal is still on screen.)
-        $('#guidanceModal')
-            .on('shown.bs.modal', function () { modalOpen = true; })
-            .on('hidden.bs.modal', function () { modalOpen = false; });
-    });
-
-    // Auto-refresh so updated grading results appear, but never while the
-    // guidance modal is open: reading it takes longer than the interval, and a
-    // reload would close it and discard what they were reading. Refreshing
-    // resumes as soon as the modal is dismissed.
-    setInterval(function () {
-        if (modalOpen) { return; }
-        location.reload();
-    }, REFRESH_MS);
-
-    // Called from inline onclick handlers, so it must stay global.
-    window.showGuidance = function (userId, url) {
-        document.getElementById('guidanceModalLabel').textContent = 'AI Guidance for Student #' + userId;
-        document.getElementById('guidanceContent').textContent = 'Loading...';
-        $('#guidanceModal').modal('show');
-        $.getJSON(url)
-            .done(function (data) {
-                document.getElementById('guidanceContent').textContent =
-                    data.guidance || 'No AI guidance available for this student.';
-            })
-            .fail(function () {
-                document.getElementById('guidanceContent').textContent = 'Failed to load AI guidance.';
-            });
-    };
-})();
-</script>
-
-<!-- AI Guidance Modal -->
-<div class="modal fade" id="guidanceModal" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-lg" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="guidanceModalLabel">AI Guidance</h5>
-                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
-            </div>
-            <div class="modal-body">
-                <pre id="guidanceContent" style="white-space: pre-wrap; font-family: inherit;"></pre>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-            </div>
+<div class="modal fade" id="guidanceModal" tabindex="-1" role="dialog" aria-labelledby="guidanceModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document"><div class="modal-content">
+        <div class="modal-header">
+            <h2 class="modal-title m-0" id="guidanceModalLabel">AI feedback</h2>
+            <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
         </div>
-    </div>
+        <div class="modal-body"><p class="hint">Written by a language model. It can be wrong.</p>
+            <div id="guidanceContent" style="white-space:pre-wrap"></div></div>
+    </div></div>
 </div>
+{% else %}
+<div class="empty">
+    <p>No submissions yet. Students appear here once they have a repository, and get a grade after they push code.</p>
+    {% if assignment.course %}<a class="btn btn-primary" href="{% url 'assignments:assignment_students' assignment_id=assignment.pk %}">{% if can_manage %}Set up repositories{% else %}View repositories{% endif %}</a>{% endif %}
+</div>
+{% endif %}
 {% endblock %}

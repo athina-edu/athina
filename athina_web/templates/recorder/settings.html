@@ -1,24 +1,22 @@
-{% extends 'base.html' %}
-{% block title %}Recorder settings - {{ assignment.name }}{% endblock %}
-{% block breadcrumbs %}{% include 'recorder/crumbs.html' with here='Settings' %}{% endblock %}
+{% extends 'base.html' %}{% load ui %}
+{% block title %}{% if form.errors or app_form.errors %}Error: {% endif %}Recorder settings - {{ assignment.name }}{% endblock %}
+{% block header %}{% assignment_header assignment 'process' %}{% endblock %}
 {% block content %}
-<div class="mt-2">
-<h4>Recorder settings <span class="badge badge-secondary">beta</span></h4>
-<form method="post" class="col-lg-7 p-0">{% csrf_token %}
-  <div class="form-check mb-3">{{ form.enabled }} <label class="form-check-label" for="{{ form.enabled.id_for_label }}">{{ form.enabled.label }}</label></div>
-  {% for field in form %}{% if field.name != 'enabled' %}<div class="form-group"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
-    {% if field.help_text %}<small class="form-text text-muted">{{ field.help_text }}</small>{% endif %}{% for e in field.errors %}<small class="text-danger">{{ e }}</small>{% endfor %}</div>{% endif %}{% endfor %}
-  {% if config %}<p class="small">With these settings, logs are deleted after <strong>{{ config.delete_on|date:"Y-m-d" }}</strong>.</p>{% endif %}
-  <h5 class="mt-4">GitLab sign-in <small class="text-muted">once, for all your courses</small></h5>
-  <p class="small">In GitLab: <strong>Edit profile → Access → Applications → Add new application</strong>. Use the redirect URI
-  below, keep <strong>Confidential</strong> ticked, choose only the <code>read_user</code> scope, then copy the two values here.</p>
-  <p><code>{{ callback }}</code></p>
-  {% for field in app_form %}<div class="form-group"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for e in field.errors %}<small class="text-danger">{{ e }}</small>{% endfor %}</div>{% endfor %}
-  <button class="btn btn-primary">Save</button>
-  <a class="btn btn-secondary" href="{% url 'recorder:panel' assignment_id=assignment.pk %}">Back</a>
+<div class="narrow">
+<h2>Recorder settings <span class="status status-quiet">Beta</span></h2>
+{% if config.enabled %}<section class="mb-4"><h3>Link for students</h3>
+<div class="copy-row"><code id="setup-link">{{ config.setup_url }}</code> <button type="button" class="btn btn-outline-secondary btn-sm" data-copy="#setup-link">Copy link</button></div>
+<p class="hint">Repositories created while the recorder is on already contain it. For older ones, post the link in Canvas.</p></section>{% endif %}
+<form method="post">{% csrf_token %}
+  {% include 'ui/form_errors.html' %}
+  {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+  {% if config %}<p>With the saved settings, logs are deleted after <strong>{{ config.delete_on|date:"Y-m-d" }}</strong>.</p>{% endif %}
+  <h2>Student sign-in with GitLab</h2>
+  <p>You do this once, for all your courses.</p>
+  {% include 'exams/_gitlab_app.html' %}
+  {% for field in app_form %}{% include 'ui/field.html' with plain=1 %}{% endfor %}
+  <div class="actions"><button class="btn btn-primary">Save</button>
+  <a class="btn btn-outline-secondary" href="{% url 'recorder:panel' assignment_id=assignment.pk %}">Cancel</a></div>
 </form>
-{% if config.enabled %}<h5 class="mt-4">Give this link to students</h5>
-<p><code>{{ config.setup_url }}</code></p>
-<p class="small text-muted">Repositories provisioned while the recorder is on already contain it. For existing ones, post the link in Canvas.</p>{% endif %}
 </div>
 {% endblock %}

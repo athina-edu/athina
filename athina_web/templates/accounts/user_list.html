@@ -1,108 +1,51 @@
 {% extends 'base.html' %}
 {% block title %}Users{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item active">Users</li>
-    </ol>
-</nav>
-{% endblock %}
 {% block content %}
-<div class="mt-2">
-<h3>Users</h3>
-<hr>
-<div class="mb-3">
-    {% if user_profile.role == 'admin' or user.is_superuser %}
-    <a class="btn btn-success" href="{% url 'accounts:create_user' %}">New Faculty</a>
-    <a class="btn btn-info" href="{% url 'accounts:create_user' %}?role=ta">New TA</a>
-    {% elif user_profile.role == 'faculty' %}
-    <a class="btn btn-success" href="{% url 'accounts:create_user' %}">New TA</a>
-    <a class="btn btn-info" href="{% url 'accounts:assign_tas' %}">Assign TAs</a>
-    <a class="btn btn-primary" href="{% url 'accounts:ta_invite' %}">Email TA Credentials</a>
-    {% endif %}
+{% with is_admin=user.is_superuser|default:False role=user_profile.role %}
+<div class="head-row">
+    <h1>Users</h1>
+    <div class="actions">
+        {% if is_admin or role == 'admin' %}
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:create_user' %}?role=ta">New TA</a>
+        <a class="btn btn-primary" href="{% url 'accounts:create_user' %}">New faculty member</a>
+        {% elif role == 'faculty' %}
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:assign_tas' %}">Choose my TAs</a>
+        {% if users %}<a class="btn btn-outline-secondary" href="{% url 'accounts:ta_invite' %}">Email login details</a>{% endif %}
+        <a class="btn btn-primary" href="{% url 'accounts:create_user' %}">New TA</a>
+        {% endif %}
+    </div>
 </div>
-{% if messages %}
-{% for message in messages %}
-<div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags %}{{ message.tags }}{% else %}success{% endif %} alert-dismissible fade show" role="alert">
-    {{ message }}
-    <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
-</div>
-{% endfor %}
-{% endif %}
 {% if users %}
-<div class="table-responsive">
-<table class="table table-striped">
-<tr>
-    <th>Username</th>
-    <th>Email</th>
-    <th>Role</th>
-    <th>GitLab Username</th>
-    {% if user_profile.role == 'admin' or user.is_superuser %}
-    <th>Associated Faculty</th>
-    {% endif %}
-    <th>Actions</th>
-</tr>
-{% for u in users %}
-<tr>
-<td>{{ u.username }}</td>
-<td>{{ u.email }}</td>
-<td>
-    <span class="badge badge-{% if u.profile.role == 'admin' %}danger{% elif u.profile.role == 'faculty' %}primary{% else %}success{% endif %}">
-        {{ u.profile.get_role_display }}
-    </span>
-</td>
-<td>
-    {% if u.profile.gitlab_username %}{{ u.profile.gitlab_username }}
-    {% else %}<span class="text-muted">—</span>{% endif %}
-</td>
-{% if user_profile.role == 'admin' or user.is_superuser %}
-<td>
-    {% if u.profile.role == 'ta' %}
-        {% for faculty in u.profile.managed_by.all %}
-            {{ faculty.username }}{% if not forloop.last %}, {% endif %}
-        {% empty %}
-            <span class="text-muted">None assigned</span>
-        {% endfor %}
-    {% else %}
-        <span class="text-muted">—</span>
-    {% endif %}
-</td>
-{% endif %}
-<td>
-    {% if u.pk in manageable_ids %}
-    <a class="btn btn-secondary btn-sm" href="{% url 'accounts:edit_user' user_id=u.pk %}">Edit</a>
-    <a class="btn btn-primary btn-sm" href="{% url 'accounts:ta_invite_one' user_id=u.pk %}">Email Credentials</a>
-    <a class="btn btn-warning btn-sm confirm-reset-password"
-       href="{% url 'accounts:reset_password' user_id=u.pk %}"
-       data-name="{{ u.username }}">Reset Password</a>
-    <a class="btn btn-danger btn-sm confirm-delete-user" href="{% url 'accounts:delete_user' user_id=u.pk %}"
-       data-name="{{ u.username }}">Delete</a>
-    {% else %}
-    <span class="text-muted">—</span>
-    {% endif %}
-</td>
-</tr>
-{% endfor %}
-</table>
-</div>
+{% if users|length > 8 %}{% include 'ui/filter.html' with table='users' what='a user' %}{% endif %}
+<div class="table-responsive"><table class="table" id="users">
+    <thead><tr>
+        <th scope="col">User</th><th scope="col">Role</th><th scope="col">GitLab username</th>
+        {% if is_admin or role == 'admin' %}<th scope="col">Works for</th>{% endif %}
+        <th scope="col">Actions</th>
+    </tr></thead>
+    <tbody>
+    {% for u in users %}
+    <tr>
+        <th scope="row">{{ u.username }}{% if u.email %}<span class="sub">{{ u.email }}</span>{% endif %}</th>
+        <td>{{ u.profile.get_role_display }}</td>
+        <td>{{ u.profile.gitlab_username|default:"Not set" }}</td>
+        {% if is_admin or role == 'admin' %}
+        <td>{% if u.profile.role == 'ta' %}{% for faculty in u.profile.managed_by.all %}{{ faculty.username }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-muted">Nobody yet</span>{% endfor %}{% endif %}</td>
+        {% endif %}
+        <td>{% if u.pk in manageable_ids %}<div class="row-actions">
+            <a href="{% url 'accounts:edit_user' user_id=u.pk %}">Edit<span class="sr-only"> {{ u.username }}</span></a>
+            {% if can_invite %}<a href="{% url 'accounts:ta_invite_one' user_id=u.pk %}">Email login details<span class="sr-only"> to {{ u.username }}</span></a>{% endif %}
+            <a href="{% url 'accounts:reset_password' user_id=u.pk %}">Reset password<span class="sr-only"> of {{ u.username }}</span></a>
+            <a class="danger" href="{% url 'accounts:delete_user' user_id=u.pk %}">Delete…<span class="sr-only"> {{ u.username }}</span></a>
+        </div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table></div>
+{% elif role == 'faculty' %}
+<div class="empty"><p>You have no teaching assistants yet. Create an account for one, or choose someone who already has an account. They can then see all your courses.</p></div>
 {% else %}
-<p class="text-muted">No users to display.</p>
+<div class="empty"><p>No other users yet.</p></div>
 {% endif %}
-</div>
-<script>
-$('.confirm-delete-user').click(function(e) {
-    var name = $(this).data('name');
-    if (!confirm('Delete user "' + name + '"? This cannot be undone.')) {
-        e.preventDefault();
-    }
-});
-$('.confirm-reset-password').click(function(e) {
-    var name = $(this).data('name');
-    if (!confirm('Reset the password for "' + name + '"?\n\n'
-                 + 'Their current password will stop working immediately, and they will be '
-                 + 'asked to choose a new one at next login.')) {
-        e.preventDefault();
-    }
-});
-</script>
+{% endwith %}
 {% endblock %}

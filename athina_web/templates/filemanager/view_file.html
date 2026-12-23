@@ -1,131 +1,19 @@
-<!-- templates/filemanager/view_file.html -->
-{% extends 'base.html' %}
-
-{% block title %}Viewing {{ inner_path }}{% endblock %}
-
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'assignments:assignments' %}">Courses</a></li>
-        <li class="breadcrumb-item"><a href="javascript:history.back()">Back</a></li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% extends 'base.html' %}{% load ui %}
+{% block title %}{{ inner_path }}{% endblock %}
+{% block head_addition %}{% if is_log %}<script src="{% asset 'athinaweb/log.js' %}" defer></script>{% endif %}{% endblock %}
+{% block header %}{% if is_log %}{% include 'filemanager/_place.html' with tab='log' %}{% else %}{% include 'filemanager/_place.html' with tab='files' %}{% endif %}{% endblock %}
 {% block content %}
-<div class="mt-2">
-    <h4><b>Viewing /{{ inner_path }}</b></h4>
-
-    <div class="d-flex align-items-center flex-wrap mb-2 viewer-toolbar">
-        <input type="button" class="btn btn-info" value="Back"
-               onclick="window.history.back();">
-
-        {% if is_log %}
-        <div class="custom-control custom-switch ml-3">
-            <input type="checkbox" class="custom-control-input" id="followToggle" checked>
-            <label class="custom-control-label" for="followToggle">Follow log</label>
-        </div>
-        <div class="custom-control custom-switch ml-3">
-            <input type="checkbox" class="custom-control-input" id="refreshToggle" checked>
-            <label class="custom-control-label" for="refreshToggle">Auto-refresh</label>
-        </div>
-        <small class="text-muted ml-3" id="statusText">watching for updates&hellip;</small>
-        {% endif %}
-    </div>
-
-    {% if truncated_lines %}
-    <div class="alert alert-secondary py-1 px-2 mb-2 small">
-        Showing the most recent entries only &mdash; {{ truncated_lines }} earlier
-        line{{ truncated_lines|pluralize }} hidden.
-    </div>
-    {% endif %}
-
-    <pre id="fileViewer"
-         class="{% if is_log %}log-viewer{% else %}file-viewer{% endif %}"
-    >{{ file_contents }}</pre>
-</div>
-
+{% if not assignment %}<h1>{{ inner_path }}</h1>{% endif %}
+{% include 'filemanager/_path.html' %}
 {% if is_log %}
-<script>
-(function () {
-    "use strict";
-
-    var viewer = document.getElementById("fileViewer");
-    var followToggle = document.getElementById("followToggle");
-    var refreshToggle = document.getElementById("refreshToggle");
-    var statusText = document.getElementById("statusText");
-
-    var refreshUrl = "{{ request.get_full_path|escapejs }}";
-    var REFRESH_MS = 5000;
-    var BOTTOM_SLACK = 40; // px — treat "near the bottom" as pinned to the bottom
-
-    // Start at the newest entry.
-    viewer.scrollTop = viewer.scrollHeight;
-
-    function atBottom() {
-        return (viewer.scrollHeight - viewer.scrollTop - viewer.clientHeight) <= BOTTOM_SLACK;
-    }
-
-    function stamp(message) {
-        if (!statusText) { return; }
-        var now = new Date();
-        statusText.textContent = message + " \u00b7 " +
-            now.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
-    }
-
-    var lastContents = viewer.textContent;
-
-    function refresh() {
-        if (document.hidden) { return; } // don't poll a background tab
-
-        // Re-read the same URL so we get the identical rendered view (reverse
-        // ordering and all) without re-implementing the view's logic here.
-        fetch(refreshUrl, {credentials: "same-origin", cache: "no-store"})
-            .then(function (response) {
-                if (!response.ok) { throw new Error("HTTP " + response.status); }
-                return response.text();
-            })
-            .then(function (html) {
-                var parsed = new DOMParser().parseFromString(html, "text/html");
-                var fresh = parsed.getElementById("fileViewer");
-                if (!fresh) { return; }
-
-                var contents = fresh.textContent;
-                if (contents === lastContents) {
-                    stamp("no changes");
-                    return;
-                }
-
-                var wasAtBottom = atBottom();
-                viewer.textContent = contents;
-                lastContents = contents;
-
-                if (followToggle.checked && wasAtBottom) {
-                    viewer.scrollTop = viewer.scrollHeight;
-                }
-                stamp(followToggle.checked ? "updated \u2014 following" : "updated \u2014 paused");
-            })
-            .catch(function () {
-                stamp("refresh failed");
-            });
-    }
-
-    setInterval(function () {
-        if (refreshToggle.checked) { refresh(); }
-    }, REFRESH_MS);
-
-    refreshToggle.addEventListener("change", function () {
-        stamp(this.checked ? "watching for updates\u2026" : "auto-refresh off");
-    });
-
-    // Jump back to the newest entry when follow is (re-)enabled.
-    followToggle.addEventListener("change", function () {
-        if (this.checked) {
-            viewer.scrollTop = viewer.scrollHeight;
-            stamp("following");
-        }
-    });
-})();
-</script>
+<div class="actions mb-2">
+    <label class="m-0"><input type="checkbox" id="refreshToggle" checked> Load new lines</label>
+    <label class="m-0 ml-3"><input type="checkbox" id="followToggle" checked> Stay at the end</label>
+    <span class="meta ml-3" id="statusText"></span>
+</div>
 {% endif %}
+{% if truncated_lines %}<p class="meta">Only the newest lines are shown. {{ truncated_lines }} earlier line{{ truncated_lines|pluralize }} {{ truncated_lines|pluralize:"is,are" }} hidden.</p>{% endif %}
+<pre id="fileViewer" tabindex="0"
+     class="{% if is_log %}log-viewer{% else %}file-viewer{% endif %}"
+>{{ file_contents }}</pre>
 {% endblock %}

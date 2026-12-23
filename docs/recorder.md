@@ -2,7 +2,7 @@
 
 An optional, per-assignment recorder. A VS Code extension logs how code is written in the assignment
 folder and sends it to Athina; instructors and TAs see flags, a timeline and a replay under
-**Assignment → Process (beta)**. It is off until switched on for an assignment, never affects grading
+**Assignment → Coding process**. It is off until switched on for an assignment, never affects grading
 and never sends anything to the LLM.
 
 ## Parts
@@ -21,7 +21,7 @@ and never sends anything to the LLM.
 1. `python manage.py migrate && python manage.py runserver 127.0.0.1:8000`
 2. Set the GitLab address in your Athina profile. Create a course, an assignment, and a student whose
    GitLab username (or confirmed GitLab email) is yours.
-3. Assignment → **Process (beta)** → **Recorder settings**. Follow the GitLab instructions on that
+3. Assignment → **Coding process** → **Recorder settings**. Follow the GitLab instructions on that
    page. The redirect address is `http://127.0.0.1:8000/recorder/connect/callback/`.
 4. Switch the recorder on, open the student link it shows, and follow it as a student would.
 

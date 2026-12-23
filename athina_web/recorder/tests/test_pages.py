@@ -236,7 +236,11 @@ class ExistingDeleteTests(PageCase):
         self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
 
     def test_unchanged_without_recordings(self):
-        self.assertEqual(self.client.get(self.urls()[2]).status_code, 302)
+        # Without recordings it is the ordinary confirmation, and one POST deletes.
+        self.assertNotContains(self.client.get(self.urls()[2]), 'retention period')
+        self.assertTrue(Student.objects.filter(pk=self.student.pk).exists())
+        self.assertEqual(self.client.post(self.urls()[2]).status_code, 302)
+        self.assertFalse(Student.objects.filter(pk=self.student.pk).exists())
 
 
 class IntegrationTests(PageCase):

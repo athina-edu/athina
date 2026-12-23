@@ -140,11 +140,11 @@ def assignment_overrides(request, assignment_id, user_id):
         rows = _load_rows(course_id_val, assignment_id_val, user_id)
     except Exception:
         return render(request, 'assignments/assignment_empty.html',
-                      {"assignment": assignment,
+                      {"assignment": assignment, "here": "grades",
                        "message": "Cannot read the grading database."})
     if not rows:
         return render(request, 'assignments/assignment_empty.html',
-                      {"assignment": assignment,
+                      {"assignment": assignment, "here": "grades",
                        "message": "No per-test results recorded for this student yet. "
                                   "Run a test first."})
     return render(request, 'assignments/assignment_overrides.html', {
@@ -153,7 +153,9 @@ def assignment_overrides(request, assignment_id, user_id):
         "rows": rows,
         "grade": _weighted_grade(rows, _total_points(assignment)),
         "total_points": _total_points(assignment),
-        "output_method": _resolve_output_method(assignment),
+        "output_label": {'gitlab_issues': 'a GitLab issue in their repository',
+                         'canvas': 'Canvas'}.get(_resolve_output_method(assignment), 'the usual channel'),
+        "student_name": _student_repo_url(course_id_val, assignment_id_val, user_id)[1],
     })
 
 

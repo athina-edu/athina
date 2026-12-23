@@ -1,20 +1,10 @@
-<!-- templates/home.html -->
 {% extends 'base.html' %}
-
-{% block title %}Home{% endblock %}
-
+{% block title %}Welcome{% endblock %}
 {% block content %}
-<div class="mt-2">
-<h3><b>Welcome</b></h3>
-<hr>
-
-<p>Athina is a formative assessment tool for programming assignments and this is its Web Interface.</p>
-
-<p>Through this interface you can manage assignments for multiple courses by creating assignments and uploading
-    configuration and test files among other things.</p>
-
-<p>Any bugs or features requests can be send to: Michael.Tsikerdekis(at)wwu.edu</p>
-
-<p>If you need an account on this installation, contact the individual that set this server up.</p>
+<div class="narrow">
+<h1>Feedback on programming assignments</h1>
+<p>Athina tests the code students push to Git and sends each of them results they can still act on. Instructors and teaching assistants use this site to manage courses, assignments and quizzes.</p>
+<p><a class="btn btn-primary" href="{% url 'login' %}">Log in</a></p>
+<p class="hint">For an account, ask the person who runs this server. Students do not need one: use the link from your instructor.</p>
 </div>
 {% endblock %}

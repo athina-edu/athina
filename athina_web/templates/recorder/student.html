@@ -1,38 +1,37 @@
-{% extends 'base.html' %}{% load recorder_tags static tz %}
+{% extends 'base.html' %}{% load recorder_tags tz ui %}
 {% block title %}Process - {{ student.email }}{% endblock %}
-{% block head_addition %}{% load static %}<link rel="stylesheet" href="{% static 'athinaweb/recorder.css' %}">
-<script src="{% static 'athinaweb/recorder.js' %}" defer></script>{% endblock %}
-{% block breadcrumbs %}{% include 'recorder/crumbs.html' with here=student.email %}{% endblock %}
+{% block late_styles %}<link rel="stylesheet" href="{% asset 'athinaweb/recorder.css' %}">{% endblock %}
+{% block head_addition %}<script src="{% asset 'athinaweb/recorder.js' %}" defer></script>{% endblock %}
+{% block header %}{% assignment_header assignment 'process' %}{% endblock %}
 {% block content %}
-<div class="mt-2">
-<div class="d-flex flex-wrap align-items-center mb-2">
-  <h4 class="mb-0 mr-3">{{ student.email }}</h4>
-  <a class="btn btn-secondary btn-sm mr-2" href="{% url 'recorder:export' assignment_id=assignment.pk student_id=student.pk %}">Export evidence</a>
-  {% if hold %}<span class="badge badge-dark p-2">On hold: {{ hold.reason }}</span>{% endif %}
+<div class="head-row">
+  <h2>{{ student.email }}{% if hold %} <span class="badge badge-dark">On hold: {{ hold.reason }}</span>{% endif %}</h2>
+  <div class="actions"><a class="btn btn-outline-secondary btn-sm" href="{% url 'recorder:export' assignment_id=assignment.pk student_id=student.pk %}">Export evidence</a>
+  <a class="btn btn-outline-secondary btn-sm" href="{% url 'recorder:panel' assignment_id=assignment.pk %}">All students</a></div>
 </div>
-<p class="small">
-  {% if identity %}Signed in to GitLab as <strong>{{ identity.gitlab_username }}</strong> on {{ identity.connected_at|date:"Y-m-d H:i" }}.
-  {% if not identity.email_matches %}<span class="text-muted">GitLab did not confirm the roster email address for this account.</span>{% endif %}
-  {% else %}Not connected.{% endif %}
-  AI statement: <strong>{{ statement.get_choice_display|default:"none given" }}</strong> ({{ config.get_ai_policy_display }}).
-</p>
+<dl class="facts">
+  <div><dt>GitLab account</dt><dd>{% if identity %}{{ identity.gitlab_username }}, since {{ identity.connected_at|date:"Y-m-d H:i" }}{% else %}Not connected{% endif %}</dd></div>
+  <div><dt>AI statement</dt><dd>{{ statement.get_choice_display|default:"None given" }}</dd></div>
+  <div><dt>AI policy</dt><dd>{{ config.get_ai_policy_display }}</dd></div>
+</dl>
+{% if identity and not identity.email_matches %}<p class="meta">GitLab did not confirm the roster email address for this account.</p>{% endif %}
 
-<h5>Flags</h5>
-<p class="small text-muted">Confidence is how sure Athina is that the event happened, not how likely cheating is.</p>
-<table class="table table-sm"><tbody>
+<h2>Flags</h2>
+<p class="meta">High, medium and low say how sure Athina is that the event happened, not how likely cheating is.</p>
+<div class="table-responsive"><table class="table"><thead class="sr-only"><tr><th scope="col">Confidence</th><th scope="col">Time</th><th scope="col">What was seen</th><th scope="col">Replay</th></tr></thead><tbody>
 {% for flag in data.flags %}
 <tr><td><span class="badge rec-{{ flag.confidence }}">{{ flag.confidence }}</span></td>
   <td class="text-nowrap">{{ flag.t|ms_datetime|date:"M j, H:i:s" }}</td>
   <td>{{ flag.text }}{% if flag.file %} <code>{{ flag.file }}</code>{% endif %}</td>
-  <td>{% if flag.session and flag.seq is not None %}<button type="button" class="btn btn-outline-primary btn-sm rec-jump" data-session="{{ flag.session }}" data-seq="{{ flag.seq }}">Show</button>{% endif %}</td></tr>
+  <td>{% if flag.session and flag.seq is not None %}<button type="button" class="btn btn-outline-secondary btn-sm rec-jump" data-session="{{ flag.session }}" data-seq="{{ flag.seq }}">Show</button>{% endif %}</td></tr>
 {% empty %}<tr><td>{% if data.coverage == 'none' %}Nothing has been recorded for this student.{% else %}No flags.{% endif %}</td></tr>{% endfor %}
-</tbody></table>
+</tbody></table></div>
 
-{% if data.gaps %}<h5>Gaps in the recording</h5>
+{% if data.gaps %}<h2>Gaps in the recording</h2>
 <ul class="small">{% for gap in data.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
 
 {% if data.sessions %}
-<h5>Replay</h5>
+<h2>Replay</h2>
 {% get_current_timezone as zone %}<div id="rec-replay" data-zone="{{ zone }}" data-events="{% url 'recorder:events' assignment_id=assignment.pk student_id=student.pk session_uuid='00000000-0000-0000-0000-000000000000' %}">
   <div class="form-inline mb-2">
     <label class="mr-2" for="rec-session">Session</label>
@@ -57,31 +56,31 @@
 </div>
 {% endif %}
 
-<h5>Compared with this student's other work</h5>
-<table class="table table-sm small"><thead><tr><th>Assignment</th><th>Active</th><th>Characters typed</th><th>Deleted / typed</th><th>Median time between keys</th><th>Flags</th></tr></thead><tbody>
+<h2>Compared with this student's other work</h2>
+<div class="table-responsive"><table class="table"><thead><tr><th scope="col">Assignment</th><th scope="col">Active</th><th scope="col">Characters typed</th><th scope="col">Deleted / typed</th><th scope="col">Median time between keys</th><th scope="col">Flags</th></tr></thead><tbody>
 {% for row in history %}<tr{% if row.current %} class="font-weight-bold"{% endif %}><td>{{ row.name }}</td><td>{{ row.data.active_ms|duration }}</td><td>{{ row.data.typed }}</td>
-<td>{{ row.data.delete_ratio|default_if_none:"—" }}</td><td>{% if row.data.key_interval_ms %}{{ row.data.key_interval_ms }} ms{% else %}—{% endif %}</td>
+<td>{{ row.data.delete_ratio|default_if_none:"–" }}</td><td>{% if row.data.key_interval_ms %}{{ row.data.key_interval_ms }} ms{% else %}–{% endif %}</td>
 <td>{{ row.data.counts.high }} high, {{ row.data.counts.medium }} medium, {{ row.data.counts.low }} low</td></tr>{% endfor %}
-</tbody></table>
+</tbody></table></div>
 
-<h5>Pushes received by Athina</h5>
+<h2>Pushes received by Athina</h2>
 <p class="small">{% for push in pushes %}{{ push.received_at|date:"M j, H:i" }}{% if push.commit %} (<code>{{ push.commit|slice:":8" }}</code>){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}None while the recorder was on.{% endfor %}</p>
 
-{% if data.extensions %}<h5>VS Code extensions</h5>
+{% if data.extensions %}<h2>VS Code extensions</h2>
 <p class="small">{% if data.ai_extensions %}<strong>AI-related and active:</strong> {{ data.ai_extensions|join:", " }}. {% endif %}All: {{ data.extensions|join:", " }}</p>{% endif %}
 
 {% if can_manage %}
-<h5>Manage</h5>
-<div class="d-flex flex-wrap">
-<form method="post" action="{% url 'recorder:hold' assignment_id=assignment.pk student_id=student.pk %}" class="form-inline mr-4 mb-2">{% csrf_token %}
-  {% if hold %}<input type="hidden" name="action" value="release"><button class="btn btn-dark btn-sm">Release hold</button>
-  {% else %}<input type="hidden" name="action" value="hold"><input class="form-control form-control-sm mr-2" name="reason" maxlength="300" required placeholder="Reason, e.g. open case" aria-label="Reason for the hold"><button class="btn btn-dark btn-sm">Hold (do not delete)</button>{% endif %}
+<h2>Manage this recording</h2>
+<div class="manage">
+<form method="post" action="{% url 'recorder:hold' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
+  {% if hold %}<input type="hidden" name="action" value="release"><span>On hold, so it is not deleted.</span><button class="btn btn-outline-secondary btn-sm">Release the hold</button>
+  {% else %}<input type="hidden" name="action" value="hold"><label class="m-0" for="hold-reason">Keep it for an open case. Reason</label><input class="form-control form-control-sm" id="hold-reason" name="reason" maxlength="300" required><button class="btn btn-outline-secondary btn-sm">Hold</button>{% endif %}
 </form>
-<form method="post" action="{% url 'recorder:disconnect' assignment_id=assignment.pk student_id=student.pk %}" class="mr-4 mb-2">{% csrf_token %}
-  <button class="btn btn-outline-secondary btn-sm">Disconnect GitLab account</button></form>
-<form method="post" action="{% url 'recorder:delete' assignment_id=assignment.pk student_id=student.pk %}" class="form-inline mb-2">{% csrf_token %}
-  <label class="mr-2 small"><input type="checkbox" name="confirm" value="yes" class="mr-1">I have checked the retention rules</label>
-  <button class="btn btn-danger btn-sm">Delete recording</button></form>
+{% if identity %}<div><details class="sure"><summary>Disconnect the GitLab account…</summary><form method="post" action="{% url 'recorder:disconnect' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
+  <p>Recording stops until the student signs in again.</p><button class="btn btn-danger btn-sm">Disconnect</button></form></details></div>{% endif %}
+{% if not hold %}<div><details class="sure"><summary>Delete the recording…</summary><form method="post" action="{% url 'recorder:delete' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
+  <p>This cannot be undone. Records normally stay until {{ config.delete_on|date:"Y-m-d" }}.</p>
+  <label><input type="checkbox" name="confirm" value="yes" required> I have checked the retention rules</label>
+  <button class="btn btn-danger btn-sm">Delete recording</button></form></details></div>{% endif %}
 </div>{% endif %}
-</div>
 {% endblock %}

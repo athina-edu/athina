@@ -1,0 +1,11 @@
+<header class="page-head">
+    <nav aria-label="Breadcrumb"><ol class="crumbs">
+        <li><a href="{% url 'assignments:assignments' %}">Courses</a></li>
+        {% if course %}<li><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></li>{% endif %}
+    </ol></nav>
+    <h1>{{ name }}{% if state %} <span class="status {% if live %}status-good{% else %}status-quiet{% endif %}">{{ state }}</span>{% endif %}</h1>
+    <nav class="tabs" aria-label="{{ label }}">
+        {% for tab in tabs %}<a href="{{ tab.url }}"{% if tab.key == here %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+        {% endfor %}
+    </nav>
+</header>

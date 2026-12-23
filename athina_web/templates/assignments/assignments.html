@@ -1,117 +1,43 @@
 {% extends 'base.html' %}
-{% block head_addition %}
-{% load static %}
-<script src="{% static 'athinaweb/jquery.min.js' %}"></script>
-{% endblock %}
-{% block title %}Assignments{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item active">Home</li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% block title %}Courses{% endblock %}
 {% block content %}
-<div class="mt-2">
-{% if can_manage %}
-<nav class="navbar navbar-expand-lg navbar-light bg-light justify-content-end">
-<input type="button" class="btn btn-success mr-2" value="New Course"
-       onclick="location.href = '{% url 'assignments:course_create' %}';">
-<input type="button" class="btn btn-info" value="New Assignment"
-                   onclick="location.href = '{% url 'assignments:create_assignment' %}';">
-</nav>
-{% endif %}
+<div class="head-row">
+    <h1>Courses</h1>
+    {% if can_manage %}<div class="actions">
+        {% if courses %}<a class="btn btn-outline-secondary" href="{% url 'assignments:course_create' %}">New course</a>
+        <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}">New assignment</a>{% endif %}
+    </div>{% endif %}
+</div>
 
 {% for course in courses %}
-<div class="card mb-3">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">
-            <a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a>
-            <small class="text-muted">({{ course.assignments.count }} assignment{{ course.assignments.count|pluralize }})</small>
-        </h5>
-        <div>
-            <a class="btn btn-sm btn-outline-primary" href="{% url 'assignments:student_list' course_id=course.pk %}">
-                <i class="fa fa-users"></i> Students ({{ course.students.count }})
-            </a>
-            {% if can_manage %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'assignments:course_edit' course_id=course.pk %}">Edit</a>{% endif %}
-        </div>
+<section class="section" aria-labelledby="course-{{ course.pk }}">
+    <div class="head-row mb-1">
+        <h2 id="course-{{ course.pk }}"><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></h2>
+        <a href="{% url 'assignments:student_list' course_id=course.pk %}">{{ course.student_count }} student{{ course.student_count|pluralize }}<span class="sr-only"> in {{ course.name }}</span></a>
     </div>
-    <div class="card-body p-0">
-    {% if course.assignments.count > 0 %}
-    <div class="table-responsive">
-        <table class="table table-striped mb-0">
-            <tr><th>Name</th><th>Options</th></tr>
-            {% for assignment in course.assignments.all %}
-                {% if assignment.active %}
-                    <tr class="table-success">
-                {% else %}
-                    <tr class="table-danger">
-                {% endif %}
-                <td><a href="{% url 'assignments:assignment_view' assignment_id=assignment.pk %}">{{ assignment.name }}</a></td>
-                <td>
-                    <input type="button" class="btn btn-info btn-sm" value="View Users"
-                    onclick="location.href = '{% url 'assignments:assignment_view' assignment_id=assignment.pk %}';">
-                    <input type="button" class="btn btn-info btn-sm" value="View Dir"
-                    onclick="location.href = '{% url 'filemanager:index' inner_path=assignment.name %}';">
-                    <input type="button" class="btn btn-info btn-sm" value="View Log"
-                    onclick="location.href = '{% url 'assignments:assignment_log' assignment_id=assignment.pk %}';">
-                    {% if can_manage %}
-                    <input type="button" class="btn btn-warning btn-sm" value="Edit"
-                    onclick="location.href = '{% url 'assignments:assignment_edit' assignment_id=assignment.pk %}';">
-                    <a class="confirm-delete{{ assignment.id }} btn btn-danger btn-sm"
-                       href="{% url 'assignments:assignment_delete' assignment_id=assignment.pk %}">Delete</a>
-                    {% endif %}
-                </td>
-                </tr>
-            {% endfor %}
-        </table>
-    </div>
+    {% if course.assignments.all or course.exams.all %}
+    {% include 'assignments/_assignment_table.html' with assignments=course.assignments.all exams=course.exams.all %}
     {% else %}
-    <p class="text-muted mb-0 p-3">No assignments yet.{% if can_manage %} <a href="{% url 'assignments:create_assignment' %}">Create one</a>.{% endif %}</p>
+    <p class="meta">No assignments yet.{% if can_manage %} <a href="{% url 'assignments:create_assignment' %}?course={{ course.pk }}">Create the first one</a>.{% endif %}</p>
     {% endif %}
-    </div>
-</div>
+</section>
 {% endfor %}
 
 {% if unassigned %}
-<div class="card mb-3">
-    <div class="card-header"><h5 class="mb-0">General (unassigned)</h5></div>
-    <div class="card-body p-0">
-    <div class="table-responsive">
-        <table class="table table-striped mb-0">
-            <tr><th>Name</th><th>Options</th></tr>
-            {% for assignment in unassigned %}
-                {% if assignment.active %}
-                    <tr class="table-success">
-                {% else %}
-                    <tr class="table-danger">
-                {% endif %}
-                <td><a href="{% url 'assignments:assignment_view' assignment_id=assignment.pk %}">{{ assignment.name }}</a></td>
-                <td>
-                    <input type="button" class="btn btn-info btn-sm" value="View Users"
-                    onclick="location.href = '{% url 'assignments:assignment_view' assignment_id=assignment.pk %}';">
-                    <input type="button" class="btn btn-info btn-sm" value="View Dir"
-                    onclick="location.href = '{% url 'filemanager:index' inner_path=assignment.name %}';">
-                    <input type="button" class="btn btn-info btn-sm" value="View Log"
-                    onclick="location.href = '{% url 'assignments:assignment_log' assignment_id=assignment.pk %}';">
-                    {% if can_manage %}
-                    <input type="button" class="btn btn-warning btn-sm" value="Edit"
-                    onclick="location.href = '{% url 'assignments:assignment_edit' assignment_id=assignment.pk %}';">
-                    <a class="confirm-delete{{ assignment.id }} btn btn-danger btn-sm"
-                       href="{% url 'assignments:assignment_delete' assignment_id=assignment.pk %}">Delete</a>
-                    {% endif %}
-                </td>
-                </tr>
-            {% endfor %}
-        </table>
-    </div>
-    </div>
-</div>
+<section class="section" aria-labelledby="no-course">
+    <h2 id="no-course">Not in a course</h2>
+    {% include 'assignments/_assignment_table.html' with assignments=unassigned exams=None %}
+</section>
 {% endif %}
 
 {% if not courses and not unassigned %}
-There are no courses or assignments yet.{% if can_manage %} Try <a href="{% url 'assignments:course_create' %}">creating a course</a>.{% endif %}
-{% endif %}
+<div class="empty">
+    {% if can_manage %}
+    <p>A course holds your students, their assignments, and quizzes. Create one to begin.</p>
+    <a class="btn btn-primary" href="{% url 'assignments:course_create' %}">New course</a>
+    {% else %}
+    <p>You have no courses yet. An instructor can add you to theirs as a teaching assistant.</p>
+    {% endif %}
 </div>
+{% endif %}
 {% endblock %}

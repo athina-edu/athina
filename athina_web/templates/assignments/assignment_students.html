@@ -1,101 +1,42 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load ui %}
 {% block title %}Repositories - {{ assignment.name }}{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'assignments:assignments' %}">Courses</a></li>
-        {% if course %}
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></li>
-        {% endif %}
-        <li class="breadcrumb-item"><a href="{% url 'assignments:assignment_view' assignment_id=assignment.pk %}">{{ assignment.name }}</a></li>
-        <li class="breadcrumb-item active">Repositories</li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% block header %}{% assignment_header assignment 'repositories' %}{% endblock %}
 {% block content %}
-<div class="mt-2">
-<h3>Repositories: {{ assignment.name }}</h3>
-{% if course %}<h6 class="text-muted">{{ course.name }}</h6>{% endif %}
-<hr>
-
-<div class="mb-3">
-    {% if can_manage_students %}
-    <a class="btn btn-warning" href="{% url 'assignments:assignment_provision_students' assignment_id=assignment.pk %}">Provision Missing Repos</a>
-    <a class="btn btn-outline-warning" href="{% url 'assignments:assignment_notify_students' assignment_id=assignment.pk %}">Re-send Notifications</a>
-    {% endif %}
-    <a class="btn btn-primary" href="{% url 'assignments:assignment_groups' assignment_id=assignment.pk %}">Groups{% if group_count %} ({{ group_count }}){% endif %}</a>
-    <a class="btn btn-outline-info" href="{% url 'assignments:assignment_gitlab_check' assignment_id=assignment.pk %}">Check GitLab Accounts</a>
-    <a class="btn btn-info" href="{% url 'assignments:assignment_view' assignment_id=assignment.pk %}">View Grades</a>
-    <a class="btn btn-secondary" href="{% url 'assignments:course_detail' course_id=course.pk %}">Back to Course</a>
-</div>
-
-{% if group_count %}
-<div class="alert alert-info py-2">
-    This assignment has <strong>{{ group_count }}</strong> group(s).
-    {% if ungrouped %}<strong>{{ ungrouped }}</strong> student(s) are ungrouped and get individual repositories.{% endif %}
-    Grouped students share one repository &mdash; see
-    <a href="{% url 'assignments:assignment_groups' assignment_id=assignment.pk %}">Groups</a>.
-</div>
-{% endif %}
-
-<div class="alert alert-info py-2">
-    Each student gets their own repository for <strong>{{ assignment.name }}</strong>
-    (named <code>{{ assignment.name|slugify }}-&lt;gitlab-username&gt;</code>).
-    Repositories are per assignment, so a student enrolled in several assignments
-    has one repository for each.
-</div>
-
-<p class="text-muted">
-    <strong>{{ provisioned }}</strong> of <strong>{{ students|length }}</strong> student(s)
-    have a repository{% if missing %} &mdash; <strong>{{ missing }}</strong> still missing{% endif %}.
-</p>
-
 {% if students %}
-<div class="table-responsive">
-<table class="table table-striped">
-<tr>
-    <th>Student</th>
-    <th>GitLab User</th>
-    <th>Repository</th>
-    <th>Notified</th>
-    {% if can_manage_students %}<th>Actions</th>{% endif %}
-</tr>
-{% for row in students %}
-<tr class="{% if not row.repo or not row.repo.repository_url %}table-warning{% endif %}">
-    <td>{{ row.student.email }}</td>
-    <td>{{ row.student.gitlab_username|default:"-" }}</td>
-    <td>
-        {% if row.repo and row.repo.repository_url %}
-        <a href="{{ row.repo.repository_url }}" target="_blank" rel="noopener">{{ row.repo.repository_url }}</a>
-        {% else %}
-        <span class="text-muted">Not provisioned</span>
-        {% endif %}
-    </td>
-    <td>
-        {% if row.repo and row.repo.notified_at %}
-        <span class="badge badge-success" title="{{ row.repo.notified_at }}">Yes</span>
-        {% else %}
-        <span class="badge badge-secondary">No</span>
-        {% endif %}
-    </td>
+<div class="head-row">
+    <p class="m-0"><strong>{{ provisioned }} of {{ students|length }}</strong> student{{ students|length|pluralize }} {{ students|length|pluralize:"has,have" }} a repository.{% if missing %} {{ missing }} missing.{% endif %}</p>
     {% if can_manage_students %}
-    <td>
-        <a class="btn btn-info btn-sm" href="{% url 'assignments:assignment_repo_edit' assignment_id=assignment.pk student_id=row.student.pk %}">Edit Repo</a>
-    </td>
+    <div class="actions">
+        <a class="btn btn-outline-secondary" href="{% url 'assignments:assignment_gitlab_check' assignment_id=assignment.pk %}">Check GitLab accounts</a>
+        {% if provisioned %}<a class="btn btn-outline-secondary" href="{% url 'assignments:assignment_notify_students' assignment_id=assignment.pk %}">Email students…</a>{% endif %}
+        {% if missing %}<a class="btn btn-primary" href="{% url 'assignments:assignment_provision_students' assignment_id=assignment.pk %}">Create missing repositories…</a>{% endif %}
+    </div>
     {% endif %}
-</tr>
-{% endfor %}
-</table>
 </div>
+{% if group_count %}
+<p>Students in a group share one repository. {{ group_count }} group{{ group_count|pluralize }}{% if ungrouped %}, and {{ ungrouped }} student{{ ungrouped|pluralize }} without a group who work{{ ungrouped|pluralize:"s," }} alone{% endif %}. <a href="{% url 'assignments:assignment_groups' assignment_id=assignment.pk %}">Open groups</a></p>
 {% else %}
-<div class="alert alert-secondary">
-    This course has no students yet.
-    {% if course %}
-    <a href="{% url 'assignments:student_list' course_id=course.pk %}">Add or import students</a>
-    first, then provision repositories here.
-    {% endif %}
+<p>Each student works alone in their own repository.{% if can_manage_students %} For team work, <a href="{% url 'assignments:assignment_groups' assignment_id=assignment.pk %}">put students in groups</a>.{% endif %}</p>
+{% endif %}
+{% if students|length > 8 %}{% include 'ui/filter.html' with table='repositories' what='a student' %}{% endif %}
+<div class="table-responsive"><table class="table" id="repositories">
+    <thead><tr><th scope="col">Student</th><th scope="col">GitLab username</th><th scope="col">Repository</th><th scope="col">Emailed</th>{% if can_manage_students %}<th scope="col">Actions</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for row in students %}
+    <tr>
+        <th scope="row">{{ row.student.email }}</th>
+        <td>{{ row.student.gitlab_username|default:"Not set" }}</td>
+        <td style="overflow-wrap:anywhere;min-width:14rem">{% if row.repo and row.repo.repository_url %}<a href="{{ row.repo.repository_url }}" target="_blank" rel="noopener">{{ row.repo.repository_url|cut:"https://" }}</a>{% else %}<span class="status status-warn">Missing</span>{% endif %}</td>
+        <td>{% if row.repo and row.repo.notified_at %}{{ row.repo.notified_at|date:"Y-m-d" }}{% else %}<span class="text-muted">No</span>{% endif %}</td>
+        {% if can_manage_students %}<td><a href="{% url 'assignments:assignment_repo_edit' assignment_id=assignment.pk student_id=row.student.pk %}">Edit<span class="sr-only"> repository of {{ row.student.email }}</span></a></td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+</table></div>
+{% else %}
+<div class="empty">
+    <p>Every student gets a repository for this assignment, but this course has no students yet.</p>
+    {% if can_manage_students %}<a class="btn btn-primary" href="{% url 'assignments:student_bulk_import' course_id=course.pk %}">Import students</a>{% endif %}
 </div>
 {% endif %}
-</div>
 {% endblock %}

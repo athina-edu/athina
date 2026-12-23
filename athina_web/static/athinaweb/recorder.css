@@ -1,5 +1,5 @@
-.rec-high{background:#a71d2a;color:#fff}.rec-medium{background:#e0a800;color:#212529}.rec-low{background:#6c757d;color:#fff}
-.rec-pane{height:26rem;overflow:auto;border:1px solid #dee2e6;border-radius:4px;padding:.6rem;font-size:.8rem;background:#fafafa;white-space:pre-wrap;overflow-wrap:anywhere}
+.rec-high{background:#a71d2a;color:#fff}.rec-medium{background:#b35c00;color:#fff}.rec-low{background:#5a6268;color:#fff}
+.rec-pane{height:26rem;overflow:auto;border:1px solid #dee2e6;border-radius:4px;padding:.6rem;font-size:.875rem;background:#f5f7f9;white-space:pre-wrap;overflow-wrap:anywhere}
 #rec-timeline{width:100%;height:56px;display:block;border:1px solid #dee2e6;border-radius:4px;cursor:pointer}
 .rec-mark{background:#ffe08a}
 .rec-key{display:inline-block;width:.8em;height:.8em;margin:0 .3em 0 .8em;border-radius:2px}

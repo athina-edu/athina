@@ -6,6 +6,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db.models import Count, Prefetch
 from django.http import Http404
 from django.http import HttpResponse
 from django.http import JsonResponse
@@ -13,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from .models import Assignment, Course, Student, AssignmentRepo, StudentGroup, GroupMembership
+from .confirm import confirm_page
 from .forms import (AssignmentForm, CourseForm, StudentForm, StudentEditForm,
                     StudentBulkForm, AssignmentRepoForm, StudentGroupForm,
                     GroupMembersForm)
@@ -35,6 +37,7 @@ import yaml
 import json
 from datetime import timedelta
 import datetime
+from collections import Counter
 import dateutil.parser
 import requests as http_requests
 import threading
@@ -476,10 +479,14 @@ def index(request):
 
 
 @login_required
+@login_required
 def assignments(request):
-    """Show assignments grouped by course. Role-based filtering."""
-    visible_courses = _get_visible_courses(request.user)
-    courses = visible_courses.prefetch_related('assignments', 'students').order_by('name')
+    """The Courses page: every course with its assignments, quizzes and exams.
+    Role-based filtering. Signed-in users start here."""
+    courses = (_get_visible_courses(request.user).order_by('name')
+               .annotate(student_count=Count('students'))
+               .prefetch_related(Prefetch('assignments', Assignment.objects.order_by('-active', 'name')),
+                                 'exams'))
     unassigned = Assignment.objects.filter(owner=request.user.id, course__isnull=True).order_by('-active', 'name')
     return render(request, 'assignments/assignments.html', {
         "courses": courses,
@@ -594,6 +601,10 @@ def assignment_create(request, **kwargs):
                     form.fields['course'].initial = course.pk
     return render(request, 'assignments/assignment_create.html', {
         'form': form,
+        # From the database: a rejected form has already changed form.instance.
+        'assignment': Assignment.objects.filter(pk=assignment_id).first() if assignment_id else None,
+        'course': form.fields['course'].queryset.filter(
+            pk=form.fields['course'].initial).first() if form.fields['course'].initial else None,
         'active_providers': active_providers,
         'has_gitlab': user_profile.gitlab_enabled and bool(user_profile.gitlab_username and user_profile.gitlab_token),
         'has_github': user_profile.github_enabled and bool(user_profile.github_username and user_profile.github_token),
@@ -612,11 +623,11 @@ def assignment_log(request, assignment_id):
         log_path = '%s/%s' % (settings.BASE_DIR, assignment.absolute_path)
         if not os.path.isdir(log_path):
             return render(request, 'assignments/assignment_empty.html',
-                          {"assignment": assignment, "message": "Assignment directory not found yet."})
+                          {"assignment": assignment, "here": "log", "message": "Assignment directory not found yet."})
         list_of_files = glob.glob('%s/*.log' % log_path)
         if not list_of_files:
             return render(request, 'assignments/assignment_empty.html',
-                          {"assignment": assignment, "message": "No log files available yet. Logs appear after the first grading run."})
+                          {"assignment": assignment, "here": "log", "message": "No log files available yet. Logs appear after the first grading run."})
         latest_file = os.path.basename(max(list_of_files, key=os.path.getctime))
         return redirect('filemanager:view_file', inner_path="%s%s%s" % (assignment.name, "|", latest_file))
 
@@ -692,7 +703,7 @@ def assignment_view(request, assignment_id):
         conn = connect_to_db()
     except Exception:
         return render(request, 'assignments/assignment_empty.html',
-                      {"assignment": assignment,
+                      {"assignment": assignment, "here": "grades",
                        "message": "Cannot connect to the grading database. "
                                   "Make sure the athina grading engine is configured and running."})
 
@@ -739,18 +750,14 @@ def assignment_view(request, assignment_id):
 
         users = []
         for user in rows:
-            if user[3] is None and user[6] is None:
-                color = "table-danger"
-                info = "No repository url submitted"
+            if not user[3] and user[6] is None:
+                status = "none"
             elif user[10] == 1:
-                color = "table-warning"
-                info = "Forced test in progress"
+                status = "running"
             elif user[4] < user[5]:
-                color = "table-success"
-                info = "Graded"
+                status = "graded"
             else:
-                color = "table-warning"
-                info = "Assignment not graded yet or past due date"
+                status = "waiting"
             repo_url = user[3] or ''
             issues_url = _repo_url_to_issues_url(repo_url, _get_owner_gitlab_host(assignment)) if assignment.output_method == 'gitlab_issues' else ''
             repo_web_url = _repo_url_to_web_url(repo_url)
@@ -765,7 +772,7 @@ def assignment_view(request, assignment_id):
             # Both columns use a year-1 sentinel to mean "never"; map it to None so
             # the template's {% if %} guard skips it instead of trying to render a
             # date that cannot be shifted out of UTC.
-            users.append((user[0], user[1], user[2], color, info, user[6],
+            users.append((user[0], user[1], user[2], status, None, user[6],
                           base64.b64encode(user[7] if user[7] is not None else b"").decode("ascii"),
                           None, None,
                           user[8], plagiarism_avg_display, user[11] or '',
@@ -791,6 +798,7 @@ def assignment_view(request, assignment_id):
         })
 
     return render(request, 'assignments/assignment_view.html', {"users": users, "users_len": len(users),
+                                                                "status_counts": Counter(row[3] for row in users),
                                                                 "assignment": assignment, "plagiarism_report": plagiarism_report,
                                                                 "plagiarism_mean": mean_sim,
                                                                 "plagiarism_std": std_sim,
@@ -827,7 +835,7 @@ def assignment_report(request, assignment_id, user_id, report_type):
         conn = connect_to_db()
     except Exception:
         return render(request, 'assignments/assignment_empty.html',
-                      {"assignment": assignment, "message": "Cannot connect to grading database."})
+                      {"assignment": assignment, "here": "grades", "message": "Cannot connect to grading database."})
 
     cur = conn.cursor()
     try:
@@ -839,7 +847,7 @@ def assignment_report(request, assignment_id, user_id, report_type):
             conn.close()
             if not row or not row[0]:
                 return render(request, 'assignments/assignment_empty.html',
-                              {"assignment": assignment,
+                              {"assignment": assignment, "here": "grades",
                                "message": "No test report available for this student."})
             report_html = row[0].decode('utf-8', errors='replace') if isinstance(row[0], bytes) else str(row[0])
             # Embed LLM guidance into the test report, right before the closing
@@ -861,6 +869,8 @@ def assignment_report(request, assignment_id, user_id, report_type):
                 "report_type": "Test",
                 "student_name": row[1],
                 "report_html": report_html,
+                "user_id": user_id,
+                "can_override": _can_override_scores(request.user, assignment),
             })
         elif report_type == 'plagiarism':
             cur.execute('SELECT variable_value FROM assignmentdata WHERE variable = %s AND '
@@ -884,10 +894,10 @@ def assignment_report(request, assignment_id, user_id, report_type):
                         return HttpResponse(f.read(), content_type='text/html')
                 except OSError:
                     return render(request, 'assignments/assignment_empty.html',
-                                  {"assignment": assignment,
+                                  {"assignment": assignment, "here": "grades",
                                    "message": "Plagiarism report file is missing on disk."})
             return render(request, 'assignments/assignment_empty.html',
-                          {"assignment": assignment,
+                          {"assignment": assignment, "here": "grades",
                            "message": "No plagiarism report available for this assignment."})
         else:
             conn.close()
@@ -1033,10 +1043,15 @@ def connect_to_db():
                            db="athina")
 
 
+def _count(number, one, many=None):
+    """1, 'student' -> '1 student'; 2 -> '2 students'."""
+    return '%d %s' % (number, one if number == 1 else many or one + 's')
+
+
 def _recorder_guard(request, what, cancel, **scope):
     """Stop a delete that would destroy recordings or exam records too early, or on hold."""
     from athina_web.recorder.views import deletion_guard
-    return deletion_guard(request, what, reverse(cancel), **scope)
+    return deletion_guard(request, what, cancel, **scope)
 
 
 @login_required
@@ -1044,15 +1059,28 @@ def assignment_delete(request, assignment_id):
     assignment = get_object_or_404(Assignment, pk=assignment_id)
     if assignment.owner != request.user.id and not request.user.is_superuser:
         raise Http404
-    blocked = _recorder_guard(request, assignment.name, 'assignments:assignments',
+    blocked = _recorder_guard(request, assignment.name,
+                              reverse('assignments:assignment_edit', args=[assignment.pk]),
                               assignments=[assignment])
     if blocked is not None:
         return blocked
+    if request.method != 'POST':
+        return confirm_page(
+            request, 'Delete “%s”?' % assignment.name,
+            ['Athina deletes the assignment, its files on this server and its groups.',
+             'Students stay in the course. Their repositories on GitLab are kept.',
+             'This cannot be undone. To stop grading but keep everything, untick “Active” in '
+             'the assignment\'s settings instead.'],
+            'Delete assignment', reverse('assignments:assignment_edit', args=[assignment.pk]))
     try:
         shutil.rmtree("%s/%s" % (settings.BASE_DIR, assignment.absolute_path))
     except FileNotFoundError:  # this error wont affect functionality
         pass
+    name, course_id = assignment.name, assignment.course_id
     assignment.delete()
+    messages.success(request, "Assignment %s deleted." % name)
+    if course_id:
+        return redirect('assignments:course_detail', course_id=course_id)
     return redirect('assignments:assignments')
 
 
@@ -1068,6 +1096,12 @@ def assignment_force(request, assignment_id, user_id):
     assignment = get_object_or_404(Assignment, pk=assignment_id)
     if not _can_override_scores(request.user, assignment):
         raise Http404
+    if request.method != 'POST':
+        return confirm_page(
+            request, 'Run the tests again?',
+            ['Athina tests the latest version of this student\'s repository and posts the new '
+             'result to the student. In a group, this covers every member.'],
+            'Run tests again', reverse('assignments:assignment_view', args=[assignment.pk]), danger=False)
     else:
         # Read course_id/assignment_id from YAML (ground truth in repo)
         course_id_val, assignment_id_val = _read_yaml_ids(assignment)
@@ -1075,6 +1109,8 @@ def assignment_force(request, assignment_id, user_id):
         try:
             conn = connect_to_db()
         except (ConnectionRefusedError, Exception):
+            messages.error(request, "The tests were not started: the grading database cannot "
+                                    "be reached. Try again in a minute.")
             return redirect('assignments:assignment_view', assignment_id=assignment.pk)
 
         cur = conn.cursor()
@@ -1102,6 +1138,7 @@ def assignment_force(request, assignment_id, user_id):
         # Wake the grading daemon now instead of waiting for its next poll, so the
         # forced run starts immediately — and only for the student(s) affected.
         _trigger_daemon(course_id_val, assignment_id_val, forced_user_ids, assignment)
+        messages.success(request, "Tests requested. The new result appears below when they finish.")
         return redirect('assignments:assignment_view', assignment_id=assignment.pk)
 
 
@@ -1249,12 +1286,8 @@ class APIView(generics.ListAPIView):
 
 @login_required
 def course_list(request):
-    """List the courses the current user can access (admin: all, faculty: own,
-    TA: those owned by the faculty they assist)."""
-    return render(request, 'assignments/course_list.html', {
-        "courses": _get_visible_courses(request.user).order_by('name'),
-        "can_manage": _user_can_manage_courses(request.user),
-    })
+    """The old address of the Courses page, kept for bookmarks and links."""
+    return redirect('assignments:assignments')
 
 
 @login_required
@@ -1295,7 +1328,10 @@ def course_create(request, **kwargs):
             form = CourseForm(instance=course)
         else:
             form = CourseForm()
-    return render(request, 'assignments/course_create.html', {'form': form})
+    return render(request, 'assignments/course_create.html', {
+        'form': form,
+        # From the database: a rejected form has already changed form.instance.
+        'course': Course.objects.filter(pk=course_id).first() if course_id else None})
 
 
 @login_required
@@ -1324,7 +1360,7 @@ def course_detail(request, course_id):
         "course": course,
         "assignments": assignments_list,
         "exams": course.exams.all(),
-        "students": students,
+        "student_count": students.count(),
         "has_canvas": has_canvas,
         # can_manage gates course/assignment actions; can_manage_students gates
         # the student roster actions (TAs may view students but not manage them).
@@ -1344,14 +1380,29 @@ def course_delete(request, course_id):
         except UserProfile.DoesNotExist:
             raise Http404
     # Deleting the course deletes its students, and with them their recordings.
-    blocked = _recorder_guard(request, course.name, 'assignments:course_list',
+    blocked = _recorder_guard(request, course.name,
+                              reverse('assignments:course_edit', args=[course.pk]),
                               assignments=list(course.assignments.all()), course=course)
     if blocked is not None:
         return blocked
+    if request.method != 'POST':
+        student_count, assignment_count = course.students.count(), course.assignments.count()
+        points = ['Athina removes %s, with their group memberships and repository links.'
+                  % _count(student_count, 'student')]
+        if course.exams.exists():
+            points.append('%s with all questions and results are deleted.'
+                          % _count(course.exams.count(), 'quiz or exam', 'quizzes and exams'))
+        if assignment_count:
+            points.append('%s stay, without a course.' % _count(assignment_count, 'assignment'))
+        points.append('Repositories on GitLab are kept. This cannot be undone.')
+        return confirm_page(request, 'Delete the course “%s”?' % course.name, points,
+                            'Delete course', reverse('assignments:course_edit', args=[course.pk]))
     # Unassign assignments (don't delete them)
     course.assignments.update(course=None)
+    name = course.name
     course.delete()
-    return redirect('assignments:course_list')
+    messages.success(request, "Course %s deleted." % name)
+    return redirect('assignments:assignments')
 
 # =========================================================================
 #  Student management views
@@ -1403,6 +1454,18 @@ def provision_students(request, course_id, assignment_id=None):
         messages.warning(request, "This course has no assignments yet. Create an "
                                   "assignment before provisioning repositories.")
         return redirect('assignments:student_list', course_id=course.pk)
+
+    if request.method != 'POST':
+        where = ('“%s”' % assignments[0].name if assignment_id is not None
+                 else 'every assignment in %s' % course.name)
+        back = (reverse('assignments:assignment_students', args=[assignment_id])
+                if assignment_id is not None else reverse('assignments:student_list', args=[course.pk]))
+        return confirm_page(
+            request, 'Create missing repositories for %s?' % where,
+            ['Athina creates a GitLab repository for each student or group that has none. '
+             'Existing repositories are kept.',
+             'Students may be emailed about their new repository, depending on your profile.'],
+            'Create repositories', back, danger=False)
 
     # Refuse to start a second run for the same target: two threads racing would
     # both try to create the same GitLab projects.
@@ -1782,7 +1845,7 @@ def assignment_gitlab_check_fix(request, assignment_id):
             updated += 1
 
     if updated:
-        messages.success(request, "Updated the GitLab username for %d student(s)." % updated)
+        messages.success(request, "Updated the GitLab username for %s." % _count(updated, "student"))
     else:
         messages.info(request, "No student usernames needed updating.")
     return redirect('assignments:assignment_gitlab_check', assignment_id=assignment.pk)
@@ -1833,7 +1896,11 @@ def assignment_gitlab_signup_email(request, assignment_id):
                 'detail': detail,
             })
 
-    if request.method == "POST":
+    # A browser sends nothing for unticked boxes, so the form adds an empty value.
+    nobody = 'students' in request.POST and not any(request.POST.getlist('students'))
+    if nobody:
+        messages.error(request, "Nothing was sent. Tick at least one student.")
+    elif request.method == "POST":
         if not profile or not profile.notification_api_key:
             messages.error(request, "No Resend API key is configured. Add one on "
                                     "your profile before sending.")
@@ -1884,14 +1951,16 @@ def assignment_gitlab_signup_email(request, assignment_id):
                     student.email, request.user.username, message_id)
 
         if sent:
-            messages.success(request, "Sent the signup request to %d student(s)." % sent)
+            messages.success(request, "Sent the signup request to %s." % _count(sent, "student"))
         if failed:
             messages.error(request, "Could not email: " + ", ".join(failed))
         return redirect('assignments:assignment_gitlab_check', assignment_id=assignment.pk)
 
-    subject_template = (profile.signup_email_subject if profile else '') or \
+    subject_template = request.POST.get('subject') or \
+        (profile.signup_email_subject if profile else '') or \
         gitlab_signup_email.DEFAULT_SUBJECT
-    body_template = (profile.signup_email_body if profile else '') or \
+    body_template = request.POST.get('body') or \
+        (profile.signup_email_body if profile else '') or \
         gitlab_signup_email.DEFAULT_BODY
 
     preview_context = gitlab_signup_email.sample_context()
@@ -1918,6 +1987,7 @@ def assignment_gitlab_signup_email(request, assignment_id):
             "default_body": gitlab_signup_email.DEFAULT_BODY,
             "saved_subject": (profile.signup_email_subject if profile else '') or '',
             "saved_body": (profile.signup_email_body if profile else '') or '',
+            "values": {key: str(value) for key, value in preview_context.items()},
         },
     })
 
@@ -1943,6 +2013,21 @@ def notify_students(request, course_id, assignment_id=None):
     else:
         assignments = list(course.assignments.all())
 
+    if assignment_id is not None:
+        back = redirect('assignments:assignment_students', assignment_id=assignment_id)
+    else:
+        back = redirect('assignments:student_list', course_id=course.pk)
+    if request.method != 'POST':
+        count = (AssignmentRepo.objects.filter(assignment__in=assignments, student__course=course)
+                 .exclude(repository_url='').count())
+        return confirm_page(
+            request, 'Email students about their repositories?',
+            ['Athina sends up to %s now, one for each student with a repository in %s. '
+             'Students who were emailed before get the message again.'
+             % (_count(count, 'email'),
+                '“%s”' % assignments[0].name if assignment_id is not None else course.name)],
+            'Send emails', back.url, danger=False)
+
     sent = 0
     skipped = 0
     errors = []
@@ -1961,13 +2046,14 @@ def notify_students(request, course_id, assignment_id=None):
                 skipped += 1
 
     if errors:
-        messages.error(request, "Some notifications failed:<br>" + "<br>".join(errors))
+        messages.error(request, "Some emails could not be sent: " + "; ".join(errors))
     if sent:
-        messages.success(request, "Sent %d notification email(s)." % sent)
+        messages.success(request, "Sent %s." % _count(sent, "email"))
     if skipped and not sent and not errors:
-        messages.info(request, "No students were notified (%d skipped — no repo or notifications disabled)." % skipped)
+        messages.info(request, "No emails were sent. %s skipped, because they have no repository or email "
+                               "is turned off in your profile." % _count(skipped, "student"))
 
-    return redirect('assignments:student_list', course_id=course.pk)
+    return back
 
 
 @login_required
@@ -1984,8 +2070,8 @@ def student_add(request, course_id):
             # Sync to grading DB but do NOT auto-provision repos.
             # Faculty must click 'Provision Repos' manually.
             _sync_student_to_grading_db(student)
-            messages.success(request, "Student %s added. Use 'Provision Missing Repos' "
-                                      "to create their GitLab repository." % student.email)
+            messages.success(request, "Student %s added. To create their GitLab repository, "
+                                      "open an assignment's Repositories page." % student.email)
             return redirect('assignments:student_list', course_id=course.pk)
         # Invalid: fall through and re-render with the errors shown.
     else:
@@ -2006,7 +2092,29 @@ _provision_progress = {}
 _PROVISION_STALL_SECONDS = 180
 
 
-def _run_bulk_import(course_id, entries, assignment_name, has_assignments):
+def _parse_import_lines(text):
+    """Split pasted import text into (entries, unreadable).
+
+    `entries` is a list of (email, gitlab_username) tuples; `unreadable` lists the
+    non-blank lines that do not start with an email address, so the result page
+    can show the instructor what was left out."""
+    entries = []
+    unreadable = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        line = line.strip()
+        if not line:
+            continue
+        # Any run of commas, tabs and spaces is one separator, so that
+        # "alice@uni.edu, alicegit" keeps the GitLab username.
+        parts = [p for p in re.split(r'[,\s]+', line) if p]
+        if not parts or '@' not in parts[0]:
+            unreadable.append({'number': number, 'text': line})
+            continue
+        entries.append((parts[0], parts[1] if len(parts) > 1 else ''))
+    return entries, unreadable
+
+
+def _run_bulk_import(course_id, entries, assignment_name, has_assignments, unreadable=()):
     """Background thread: imports students and provisions GitLab repos.
 
     `entries` is a list of (email, gitlab_username) tuples. The GitLab account
@@ -2018,6 +2126,7 @@ def _run_bulk_import(course_id, entries, assignment_name, has_assignments):
     try:
         course = Course.objects.get(pk=course_id)
         created = 0
+        failed = []
         total = len(entries)
 
         for i, (email, gitlab_username) in enumerate(entries):
@@ -2046,13 +2155,17 @@ def _run_bulk_import(course_id, entries, assignment_name, has_assignments):
                         _sync_student_to_grading_db(student)
                     logger.info("Skipped %s (already exists)" % email)
             except Exception as e:
+                failed.append(email)
                 logger.error("Failed to import %s: %s" % (email, e))
 
         _import_progress[course_id] = {
             'total': total, 'current': total, 'created': created,
-            'skipped': total - created, 'status': 'done', 'current_student': '',
+            # Already enrolled (or listed twice). Failures are reported separately.
+            'skipped': total - created - len(failed), 'failed': failed,
+            'unreadable': list(unreadable), 'status': 'done', 'current_student': '',
         }
-        logger.info("Import complete: %d created, %d skipped" % (created, total - created))
+        logger.info("Import complete: %d created, %d skipped, %d failed" % (
+            created, total - created - len(failed), len(failed)))
     except Exception as e:
         logger.error("Bulk import failed: %s" % e)
         _import_progress[course_id] = {
@@ -2069,26 +2182,14 @@ def student_bulk_import(request, course_id):
     if request.method == "POST":
         form = StudentBulkForm(request.POST)
         if form.is_valid():
-            emails_raw = form.cleaned_data['emails']
-            # Each line is "email" or "email,gitlab_username"
-            # (comma/tab/space separated). The GitLab account defaults to the
-            # part of the email before @.
-            entries = []
-            for line in emails_raw.strip().splitlines():
-                line = line.strip()
-                if not line or '@' not in line:
-                    continue
-                parts = [p.strip() for p in re.split(r'[,\t]+|\s+', line)]
-                email = parts[0]
-                if '@' not in email:
-                    continue
-                gitlab_username = parts[1] if len(parts) > 1 else ''
-                entries.append((email, gitlab_username))
+            entries, unreadable = _parse_import_lines(form.cleaned_data['emails'])
             total = len(entries)
             if total == 0:
-                return render(request, 'assignments/student_import_result.html', {
-                    "course": course, "created": 0, "total": 0,
-                })
+                # Nothing to import: keep what was pasted so it can be corrected.
+                form.add_error('emails', "No email addresses found. Start each line with "
+                                         "the student's email address, like alice@uni.edu.")
+                return render(request, 'assignments/student_import.html',
+                              {"course": course, "form": form})
 
             # Only provision repos if the course has assignments
             has_assignments = course.assignments.exists()
@@ -2104,7 +2205,7 @@ def student_bulk_import(request, course_id):
             # Run import in background thread so the progress page can poll
             thread = threading.Thread(
                 target=_run_bulk_import,
-                args=(course.pk, entries, assignment_name, has_assignments),
+                args=(course.pk, entries, assignment_name, has_assignments, unreadable),
                 daemon=True,
             )
             thread.start()
@@ -2117,10 +2218,19 @@ def student_bulk_import(request, course_id):
 
 @login_required
 def import_progress(request, course_id):
-    """Show a live progress page that polls for status updates."""
+    """Show a live progress page while an import runs, then its result.
+
+    The progress page reloads itself when the import ends, which lands here again
+    with a finished state."""
     course = get_object_or_404(Course, pk=course_id)
     if not _user_can_manage_students(request.user, course):
         raise Http404
+    progress = _import_progress.get(course.pk)
+    if progress is None or progress['status'] != 'running':
+        return render(request, 'assignments/student_import_result.html', {
+            "course": course, "result": progress,
+            "assignments": course.assignments.all().order_by('name'),
+        })
     return render(request, 'assignments/import_progress.html', {"course": course})
 
 
@@ -2168,10 +2278,20 @@ def student_delete(request, course_id, student_id):
     if not _user_can_manage_students(request.user, course):
         raise Http404
     student = get_object_or_404(Student, pk=student_id, course=course)
-    blocked = _recorder_guard(request, student.email, 'assignments:course_list', student=student)
+    blocked = _recorder_guard(request, student.email,
+                              reverse('assignments:student_list', args=[course.pk]), student=student)
     if blocked is not None:
         return blocked
+    if request.method != 'POST':
+        return confirm_page(
+            request, 'Remove %s from %s?' % (student.email, course.name),
+            ['Athina also deletes their group memberships, their repository links and any quiz, '
+             'exam or recording data in this course.',
+             'Their repositories on GitLab are kept. This cannot be undone.'],
+            'Remove student', reverse('assignments:student_list', args=[course.pk]))
+    email = student.email
     student.delete()
+    messages.success(request, "Student %s removed from this course." % email)
     return redirect('assignments:student_list', course_id=course.pk)
 
 
@@ -2483,7 +2603,6 @@ def _group_shared_url(assignment, student_ids):
     repo. Requiring at least two members to hold the same URL distinguishes a
     provisioned group repository from an individual one.
     """
-    from collections import Counter
     urls = (AssignmentRepo.objects
             .filter(assignment=assignment, student_id__in=list(student_ids))
             .exclude(repository_url='')
@@ -2536,6 +2655,14 @@ def assignment_group_delete(request, assignment_id, group_id):
     group = get_object_or_404(StudentGroup, pk=group_id, assignment=assignment)
 
     member_ids = list(group.memberships.values_list('student_id', flat=True))
+    if request.method != 'POST':
+        points = ['The group has no members.']
+        if member_ids:
+            points = ['Its %s become unassigned and lose the link to the shared repository.'
+                      % _count(len(member_ids), 'member'),
+                      'The repository itself stays on GitLab. This cannot be undone.']
+        return confirm_page(request, 'Delete the group “%s”?' % group.name, points, 'Delete group',
+                            reverse('assignments:assignment_groups', args=[assignment.pk]))
     # Deleting the group cascades its memberships. Clear the shared repo URL so
     # the members are not left pointing at a repo that is no longer theirs.
     AssignmentRepo.objects.filter(
@@ -2590,8 +2717,8 @@ def assignment_group_autogroup(request, assignment_id):
         assignment.is_group_assignment = True
         assignment.save(update_fields=['is_group_assignment'])
 
-    messages.success(request, "Created %d group(s) from %d ungrouped student(s)."
-                     % (created, len(remaining)))
+    messages.success(request, "Created %s from %s."
+                     % (_count(created, "group"), _count(len(remaining), "ungrouped student")))
     return redirect('assignments:assignment_groups', assignment_id=assignment.pk)
 
 

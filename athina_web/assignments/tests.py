@@ -2114,7 +2114,7 @@ class TestGroupBoardRendering(PerAssignmentRepoBase):
         """Columns wrap into a grid; only managers get the '+' tile."""
         html = self.client.get(reverse('assignments:assignment_groups',
                                        kwargs={'assignment_id': self.a1.pk})).content.decode()
-        self.assertIn('grid-template-columns', html)
+        self.assertIn('group-board', html)  # the grid itself is in base.css
         # The tile's markup, not the script's getElementById string.
         self.assertIn('id="quick-add-group"', html)
 
@@ -2303,3 +2303,58 @@ class TestPlagiarismReportView(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertNotIn(b"should never be served", response.content)
+
+
+class StudentImportResultTests(TestCase):
+    """The import page and its result must account for every pasted line."""
+
+    def setUp(self):
+        self.user = User.objects.create_superuser('importer', 'i@uni.edu', 'pw')
+        self.client.force_login(self.user)
+        self.course = Course.objects.create(name='Import Course', owner=self.user.pk)
+        self.addCleanup(assignment_views._import_progress.pop, self.course.pk, None)
+
+    def _url(self, name):
+        return reverse('assignments:' + name, kwargs={'course_id': self.course.pk})
+
+    def test_parse_accepts_mixed_separators_and_reports_other_lines(self):
+        entries, unreadable = assignment_views._parse_import_lines(
+            'Email\na@uni.edu, agit\n\nb@uni.edu\tbgit\nc@uni.edu')
+        self.assertEqual(entries, [('a@uni.edu', 'agit'), ('b@uni.edu', 'bgit'), ('c@uni.edu', '')])
+        self.assertEqual(unreadable, [{'number': 1, 'text': 'Email'}])
+
+    def test_nothing_readable_keeps_the_pasted_text(self):
+        response = self.client.post(self._url('student_bulk_import'), {'emails': 'Smith, Bob'})
+        self.assertContains(response, 'No email addresses found')
+        self.assertContains(response, 'Smith, Bob')
+        self.assertContains(response, 'aria-describedby="id_emails_helptext id_emails_error"')
+
+    def test_result_separates_existing_failed_and_unreadable(self):
+        Student.objects.create(course=self.course, email='old@uni.edu')
+        real = Student.objects.get_or_create
+
+        def flaky(**kwargs):
+            if kwargs['email'] == 'bad@uni.edu':
+                raise ValueError('boom')
+            return real(**kwargs)
+
+        with mock.patch.object(assignment_views, '_sync_student_to_grading_db'), \
+                mock.patch.object(Student.objects, 'get_or_create', side_effect=flaky):
+            assignment_views._run_bulk_import(
+                self.course.pk, [('new@uni.edu', ''), ('old@uni.edu', ''), ('bad@uni.edu', '')],
+                '', False, [{'number': 4, 'text': '<b>x</b>'}])
+        response = self.client.get(self._url('import_progress'))
+        self.assertContains(response, '1 student added')
+        self.assertContains(response, '1 student could not be added')
+        self.assertContains(response, 'bad@uni.edu')
+        self.assertContains(response, '1 address was already in the course')
+        self.assertContains(response, 'Line 4: &lt;b&gt;x&lt;/b&gt;')
+
+    def test_running_and_stopped_imports(self):
+        progress = assignment_views._import_progress
+        progress[self.course.pk] = {'status': 'running', 'total': 2, 'current': 1}
+        self.assertContains(self.client.get(self._url('import_progress')), 'progress-bar')
+        progress[self.course.pk] = {'status': 'error', 'current_student': 'Traceback detail'}
+        response = self.client.get(self._url('import_progress'))
+        self.assertContains(response, 'The import stopped')
+        self.assertNotContains(response, 'Traceback detail')

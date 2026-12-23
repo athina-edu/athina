@@ -5,13 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Athina recorder{% endblock %}</title>
 <style nonce="{{ nonce }}">
-body{font:16px/1.5 system-ui,sans-serif;max-width:42rem;margin:2rem auto;padding:0 1rem;color:#212529}
-h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:1.5rem}
-code,.code{font-family:ui-monospace,monospace;background:#f1f3f5;padding:.1em .3em;border-radius:3px;overflow-wrap:anywhere}
+body{font:17px/1.55 system-ui,sans-serif;margin:0;color:#1c2430;background:#fff}
+main{max-width:40rem;margin:0 auto;padding:1.5rem 1.25rem 3rem}
+.brand{background:#10233c;color:#fff;font-weight:700;padding:.7rem 1.25rem}
+h1{font-size:1.6rem;line-height:1.25;overflow-wrap:anywhere}h2{font-size:1.2rem;margin-top:2rem}
+a{color:#0b5394}li{margin-bottom:.4rem}
+code,.code{font-family:ui-monospace,monospace;font-size:.9em;background:#f5f7f9;padding:.1em .3em;border-radius:3px;overflow-wrap:anywhere}
 .code{display:block;padding:.6em;user-select:all}
-.button{display:inline-block;background:#0062cc;color:#fff;border:0;border-radius:4px;padding:.6em 1.1em;font:inherit;text-decoration:none;cursor:pointer}
-.error{color:#a71d2a}
+.button{display:inline-block;background:#0b5394;color:#fff;border:0;border-radius:4px;padding:.65em 1.2em;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.button:hover{background:#083d6e}
+input[type=checkbox]{width:1.15em;height:1.15em;vertical-align:-.15em}
+:focus-visible{outline:3px solid #b35c00;outline-offset:2px}
+.error{color:#a71d2a;font-weight:600}
 </style>
 </head>
-<body>{% block body %}{% endblock %}</body>
+<body><div class="brand">Athina</div><main>{% block body %}{% endblock %}</main></body>
 </html>

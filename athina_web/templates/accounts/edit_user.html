@@ -1,31 +1,20 @@
 {% extends 'base.html' %}
-{% block title %}Edit User{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'accounts:user_list' %}">Users</a></li>
-        <li class="breadcrumb-item active">Edit {{ target.username }}</li>
-    </ol>
-</nav>
-{% endblock %}
+{% block title %}Edit {{ target.username }}{% endblock %}
+{% block header %}{% include 'accounts/_crumbs.html' %}{% endblock %}
 {% block content %}
-<div class="mt-2" style="max-width: 500px;">
-<h3>Edit {{ target.username }}</h3>
-<hr>
+<div class="narrow">
+<h1>Edit {{ target.username }}</h1>
 <form method="post">
     {% csrf_token %}
-    <div class="form-group">
-        <label for="gitlab_username"><strong>GitLab Username</strong></label>
-        <input type="text" class="form-control" id="gitlab_username" name="gitlab_username"
-               value="{{ target_profile.gitlab_username }}" placeholder="e.g. jsmith">
-        <small class="form-text text-muted">
-            Leave blank to use the email prefix of <code>{{ target.email }}</code>
-            (the part before <code>@</code>).
-            This must match the user's GitLab account so they can be added to course groups.
-        </small>
+    <div class="field">
+        <label for="gitlab_username">GitLab username <span class="optional">(optional)</span></label>
+        <p class="hint" id="gitlab_username_hint">Must match their GitLab account, so that Athina can add them to course groups.{% if target.email %} If empty, Athina uses the part of {{ target.email }} before the @.{% endif %}</p>
+        <input type="text" class="form-control" id="gitlab_username" name="gitlab_username" value="{{ target_profile.gitlab_username }}" aria-describedby="gitlab_username_hint">
     </div>
-    <button class="btn btn-primary" type="submit">Save</button>
-    <a class="btn btn-secondary" href="{% url 'accounts:user_list' %}">Cancel</a>
+    <div class="actions">
+        <button class="btn btn-primary">Save</button>
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:user_list' %}">Cancel</a>
+    </div>
 </form>
 </div>
 {% endblock %}

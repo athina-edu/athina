@@ -1,0 +1,11 @@
+{% comment %}Subject, message and saved default. compose.js drives it; needs email_defaults.{% endcomment %}
+<div class="field"><label for="subject">Subject</label>
+    <input type="text" class="form-control" id="subject" name="subject" value="{{ subject_template }}" required></div>
+<div class="field"><label for="body">Message</label>
+    <textarea class="form-control" id="body" name="body" rows="16" required>{{ body_template }}</textarea>
+    <p class="mt-1 mb-0 row-actions"><button type="button" class="btn-text" data-restore="default">Use Athina's standard message</button>
+    {% if email_defaults.saved_body %}<button type="button" class="btn-text" data-restore="saved">Use my saved message</button>{% endif %}</p></div>
+<details class="explain"><summary>Words Athina fills in for each person</summary>
+    <table class="table table-sm"><tbody>{% for token, description in placeholders %}<tr><th scope="row"><code>{{ token }}</code></th><td>{{ description }}</td></tr>{% endfor %}</tbody></table>
+</details>
+{{ email_defaults|json_script:"email-defaults" }}

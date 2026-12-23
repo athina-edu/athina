@@ -1,36 +1,18 @@
 {% extends 'base.html' %}
-{% block title %}Create TA Account{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'accounts:user_list' %}">Users</a></li>
-        <li class="breadcrumb-item active">New TA</li>
-    </ol>
-</nav>
-{% endblock %}
+{% block title %}{% if form.errors %}Error: {% endif %}New teaching assistant{% endblock %}
+{% block header %}{% include 'accounts/_crumbs.html' %}{% endblock %}
 {% block content %}
-<div class="mt-2" style="max-width: 500px;">
-<h3>Create TA Account</h3>
-<hr>
+<div class="narrow">
+<h1>New teaching assistant</h1>
+<p>Athina creates a temporary password and shows it on the next page.</p>
 <form method="post">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button class="btn btn-primary" type="submit">Create Account</button>
-    <a class="btn btn-secondary" href="{% url 'accounts:user_list' %}">Cancel</a>
+    {% include 'ui/form_errors.html' %}
+    {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+    <div class="actions">
+        <button class="btn btn-primary">Create account</button>
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:user_list' %}">Cancel</a>
+    </div>
 </form>
 </div>
-<script>
-// Prefill the GitLab username from the email prefix until the user edits it manually.
-(function () {
-    var email = document.getElementById('id_email');
-    var gitlab = document.getElementById('id_gitlab_username');
-    if (!email || !gitlab) return;
-    var touched = gitlab.value.trim() !== '';
-    gitlab.addEventListener('input', function () { touched = true; });
-    email.addEventListener('input', function () {
-        if (touched) return;
-        gitlab.value = email.value.split('@')[0];
-    });
-})();
-</script>
 {% endblock %}

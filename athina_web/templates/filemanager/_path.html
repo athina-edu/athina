@@ -1,0 +1,4 @@
+<nav aria-label="Folder"><ol class="crumbs path mb-3">
+    {% if not assignment %}<li><a href="{% url 'filemanager:index' %}">All files</a></li>{% endif %}
+    {% for part in parts %}<li>{% if forloop.last %}<strong aria-current="page">{{ part.name }}</strong>{% else %}<a href="{% url 'filemanager:index' inner_path=part.path %}">{{ part.name }}</a>{% endif %}</li>{% endfor %}
+</ol></nav>

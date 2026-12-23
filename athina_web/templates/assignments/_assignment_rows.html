@@ -1,0 +1,16 @@
+{% comment %}Rows of assignments, then quizzes and exams.{% endcomment %}
+{% for assignment in assignments %}
+<tr>
+    <th scope="row"><a href="{% url 'assignments:assignment_view' assignment_id=assignment.pk %}">{{ assignment.name }}</a></th>
+    <td>Assignment{% if assignment.is_group_assignment %}, groups{% endif %}</td>
+    <td>{% if assignment.active %}<span class="status status-good">Active</span>{% else %}<span class="status status-quiet">Inactive</span>{% endif %}</td>
+</tr>
+{% endfor %}
+{% for exam in exams %}
+<tr>
+    <th scope="row"><a href="{% url 'exams:detail' exam_id=exam.pk %}">{{ exam.name }}</a></th>
+    <td>{{ exam.get_kind_display }}</td>
+    <td>{% if not exam.published %}<span class="status status-quiet">Draft</span>{% elif exam.is_open %}<span class="status status-good">Open</span>{% else %}<span class="status status-quiet">Not open now</span>{% endif %}
+        <span class="sub">{{ exam.opens_at|date:"Y-m-d H:i" }} to {{ exam.closes_at|date:"Y-m-d H:i" }}</span></td>
+</tr>
+{% endfor %}

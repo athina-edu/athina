@@ -1,16 +1,18 @@
 :root{color-scheme:light}
-body{font:17px/1.5 system-ui,sans-serif;margin:0;color:#212529;background:#fff}
+body{font:17px/1.5 system-ui,sans-serif;margin:0;color:#1c2430;background:#fff}
 main{max-width:46rem;margin:0 auto;padding:1rem 1rem 6rem}
-h1{font-size:1.6rem}h2{font-size:1.2rem;margin-top:1.5rem}
+h1{font-size:1.6rem;line-height:1.25;overflow-wrap:anywhere}h2{font-size:1.2rem;margin-top:2rem}
+a{color:#0b5394}main li{margin-bottom:.3em}
 [hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .pre{white-space:pre-wrap}
-.box{border:1px solid #adb5bd;border-radius:4px;padding:.8em 1em;background:#f8f9fa}
+.box{border:1px solid #d9dee5;border-radius:4px;padding:.8em 1em;background:#f5f7f9}
 .note{border-left:4px solid #b35c00;background:#fff4e5;padding:.6em .8em}
 .error{color:#a71d2a}.good{color:#146c2e}
 #problem{position:sticky;bottom:0;background:#fdecee;border:1px solid #a71d2a;padding:.6em .8em;border-radius:4px}
-button{background:#0056b3;color:#fff;border:2px solid #0056b3;border-radius:4px;padding:.45em 1em;font:inherit;cursor:pointer}
-button.quiet{background:#fff;color:#0056b3}
+button{background:#0b5394;color:#fff;border:2px solid #0b5394;border-radius:4px;padding:.45em 1em;font:inherit;cursor:pointer}
+button.quiet{background:#fff;color:#0b5394}
+button:hover:enabled{background:#083d6e;border-color:#083d6e}button.quiet:hover:enabled{background:#e6eff8;color:#083d6e}
 button:disabled{background:#e9ecef;color:#495057;border-color:#adb5bd;cursor:default}
 :focus-visible{outline:3px solid #b35c00;outline-offset:2px}
 #bar{position:sticky;top:0;z-index:2;display:flex;gap:1rem;align-items:center;background:#212529;color:#fff;padding:.5rem 1rem}
@@ -22,8 +24,9 @@ button:disabled{background:#e9ecef;color:#495057;border-color:#adb5bd;cursor:def
 .question img{max-width:100%;height:auto;display:block;margin:.5em 0}
 .points{margin:0 0 .4em;color:#495057;font-size:.9rem}
 .question button{font-size:.85rem;padding:.2em .6em;margin-top:.3em}
-.check{display:block;padding:.45em .3em;border-radius:4px;cursor:pointer}
-.check:hover{background:#eef4fb}
+.check{display:block;padding:.55em .5em;border-radius:4px;cursor:pointer}
+.check:has(input:checked){background:#e6eff8;box-shadow:inset 3px 0 #0b5394}
+.check:hover{background:#e6eff8}
 .check input{width:1.15em;height:1.15em;vertical-align:-.15em}
 #steps li{margin:.8em 0}
 #capture{position:fixed;right:.6rem;bottom:.6rem;width:11rem;background:#fff;border:2px solid #a71d2a;border-radius:6px;padding:.5rem;font-size:.8rem;z-index:3}
@@ -35,7 +38,7 @@ button:disabled{background:#e9ecef;color:#495057;border-color:#adb5bd;cursor:def
 #mark{position:fixed;left:10px;top:10px;width:24px;height:24px;border-radius:3px;background:#1f2a36;z-index:4;forced-color-adjust:none}
 #mark.light{background:#7c8b9a}
 #mark:not([hidden])~#bar{padding-left:2.9rem}
-.real{font-weight:600;border:2px solid #212529;border-radius:4px;padding:.5em .8em}
+.real{border-left:4px solid #1c2430;background:#f5f7f9;font-weight:600;padding:.6em .8em}
 dialog{max-width:28rem;border:2px solid #212529;border-radius:6px}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 @media (max-width:70rem){main{padding-bottom:16rem}}

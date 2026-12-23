@@ -1,17 +1,15 @@
-<!-- templates/home.html -->
 {% extends 'base.html' %}
-
-{% block title %}Upload Files{% endblock %}
-
+{% block title %}Upload files{% endblock %}
 {% block content %}
-<div class="mt-2 form-control">
-Uploading to /{{ inner_path }}
+<div class="narrow">
+<h1>Upload to /{{ inner_path }}</h1>
 <form method="post" enctype="multipart/form-data">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button class="btn btn-primary" type="submit">Upload</button>
-    <input type="button" class="btn btn-secondary" value="Back"
-                   onclick="window.history.back();">
+    {% csrf_token %}
+    {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+    <div class="actions">
+        <button class="btn btn-primary" data-busy="Uploading…">Upload</button>
+        <a class="btn btn-outline-secondary" href="{% if inner_path %}{% url 'filemanager:index' inner_path=inner_path_hyphened %}{% else %}{% url 'filemanager:index' %}{% endif %}">Cancel</a>
+    </div>
 </form>
 </div>
 {% endblock %}

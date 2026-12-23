@@ -1,35 +1,29 @@
-{% extends 'base.html' %}
-{% block title %}Import Students{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_list' %}">Courses</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'assignments:student_list' course_id=course.pk %}">Students</a></li>
-        <li class="breadcrumb-item active">Import</li>
-    </ol>
-</nav>
-{% endblock %}
-
+{% extends 'base.html' %}{% load ui %}
+{% block title %}{% if form.errors %}Error: {% endif %}Import students - {{ course.name }}{% endblock %}
+{% block header %}{% course_header course 'students' %}{% endblock %}
 {% block content %}
-<div class="mt-2 form-control">
-<h4>Import Students to {{ course.name }}</h4>
-<p>Paste email addresses below, one per line.</p>
-<p class="mb-1">For each student the part of the address before <code>@</code> is used as
-their <strong>username</strong> and as their <strong>GitLab account name</strong> — so
-<code>alice@uni.edu</code> expects a GitLab account called <code>alice</code>. If a
-student's GitLab account differs, add it after a comma:</p>
-<ul class="small text-muted">
-    <li><code>alice@uni.edu</code> — username <code>alice</code>, GitLab account <code>alice</code></li>
-    <li><code>alice@uni.edu,alicegit</code> — username <code>alice</code>, GitLab account <code>alicegit</code></li>
-</ul>
-<p>Commas, tabs or spaces all work as separators. Repos are not created here — use
-<em>Provision Missing Repos</em> on the Students page afterwards.</p>
+<div class="narrow">
+<h2>Import students</h2>
 <form method="post">
     {% csrf_token %}
-    {{ form.as_p }}
-    <button class="btn btn-primary" type="submit">Import</button>
-    <input type="button" class="btn btn-secondary" value="Back" onclick="window.history.back();">
+    {% include 'ui/form_errors.html' %}
+    {% with field=form.emails %}
+    <div class="field{% if field.errors %} has-error{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        <div id="{{ field.auto_id }}_helptext">
+            <p class="hint">{{ field.help_text }} For example:</p>
+            <pre class="example">alice@uni.edu
+bob@uni.edu, bobgit</pre>
+        </div>
+        {% for error in field.errors %}<p class="field-error" id="{{ field.auto_id }}_error">{{ error }}</p>{% endfor %}
+        {{ field }}
+    </div>
+    {% endwith %}
+    <p>Students already in the course are not changed. Importing does not create repositories.</p>
+    <div class="actions">
+        <button class="btn btn-primary">Import students</button>
+        <a class="btn btn-outline-secondary" href="{% url 'assignments:student_list' course_id=course.pk %}">Cancel</a>
+    </div>
 </form>
 </div>
 {% endblock %}

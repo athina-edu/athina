@@ -11,7 +11,7 @@ if (source) {
     const until = start + length * slider.value / 1000, w = canvas.width / 100, h = canvas.height / 100;
     const shown = points.filter((p) => p[0] <= until);
     pen.clearRect(0, 0, canvas.width, canvas.height);
-    pen.strokeStyle = '#0056b3'; pen.beginPath();
+    pen.strokeStyle = '#0b5394'; pen.beginPath();
     shown.forEach((p, i) => { if (i && p[0] - shown[i - 1][0] < 2) pen.lineTo(p[1] * w, p[2] * h); else pen.moveTo(p[1] * w, p[2] * h); });
     pen.stroke();
     pen.strokeStyle = '#a71d2a';

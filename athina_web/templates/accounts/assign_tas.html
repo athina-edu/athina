@@ -1,27 +1,23 @@
 {% extends 'base.html' %}
-{% block title %}Assign TAs{% endblock %}
-{% block breadcrumbs %}
-<nav aria-label="breadcrumb">
-    <ol class="breadcrumb mb-0" style="background: transparent; padding: 0;">
-        <li class="breadcrumb-item"><a href="{% url 'accounts:user_list' %}">Users</a></li>
-        <li class="breadcrumb-item active">Assign TAs</li>
-    </ol>
-</nav>
-{% endblock %}
+{% block title %}Choose your teaching assistants{% endblock %}
+{% block header %}{% include 'accounts/_crumbs.html' %}{% endblock %}
 {% block content %}
-<div class="mt-2" style="max-width: 500px;">
-<h3>Assign TAs</h3>
-<hr>
-<p>Select the TAs that you manage. They will have access to all your courses.</p>
+<div class="narrow">
+<h1>Choose your teaching assistants</h1>
+{% if form.fields.tas.choices %}
+<p>The people you tick can see all your courses, student results and code. Unticking someone also removes their access on GitLab.</p>
 <form method="post">
     {% csrf_token %}
-    {% for choice in form.tas %}
-    <div class="form-check mb-2">
-        {{ choice }}
+    {% include 'ui/form_errors.html' %}
+    <fieldset class="field"><legend>Teaching assistants</legend><div class="choice-list">{{ form.tas }}</div></fieldset>
+    <div class="actions">
+        <button class="btn btn-primary" data-busy="Updating GitLab…">Save</button>
+        <a class="btn btn-outline-secondary" href="{% url 'accounts:user_list' %}">Cancel</a>
     </div>
-    {% endfor %}
-    <button class="btn btn-primary mt-3" type="submit">Save Assignments</button>
-    <a class="btn btn-secondary" href="{% url 'accounts:user_list' %}">Cancel</a>
 </form>
+{% else %}
+<p>No teaching assistant has an account yet.</p>
+<a class="btn btn-primary" href="{% url 'accounts:create_user' %}">New TA</a>
+{% endif %}
 </div>
 {% endblock %}

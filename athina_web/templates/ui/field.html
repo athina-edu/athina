@@ -1,0 +1,15 @@
+{% load ui %}{% comment %}One form field: label, help, error, input. Pass field=, and plain=1 to leave out "(optional)".{% endcomment %}
+{% if field.field.widget.input_type == 'checkbox' and not field.field.widget.allow_multiple_selected %}
+<div class="field field-check">
+    {{ field|control }} <div><label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {% if field.help_text %}<p class="hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+    {% for error in field.errors %}<p class="field-error" id="{{ field.auto_id }}_error">{{ error }}</p>{% endfor %}</div>
+</div>
+{% else %}
+<div class="field{% if field.errors %} has-error{% endif %}">
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required and not plain %} <span class="optional">(optional)</span>{% endif %}</label>
+    {% if field.help_text %}<p class="hint" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+    {% for error in field.errors %}<p class="field-error" id="{{ field.auto_id }}_error">{{ error }}</p>{% endfor %}
+    {{ field|control }}
+</div>
+{% endif %}

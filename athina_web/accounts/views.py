@@ -5,7 +5,9 @@ from django.http import JsonResponse, Http404
 from django.contrib.auth.models import User
 from django.contrib.auth.hashers import make_password
 from django.contrib import messages
+from django.urls import reverse
 from django.utils import timezone
+from athina_web.assignments.confirm import confirm_page
 from .models import UserProfile
 from .forms import FacultyCreateForm, TACreateForm, TAAssignForm
 from .resend_email import send_email_safe
@@ -94,11 +96,42 @@ def _get_user_role(user):
         return UserProfile.ROLE_FACULTY
 
 
+def _change_password(request):
+    """Change the signed-in user's password if the form asks for it."""
+    from django.contrib import messages as django_messages
+    current_password = request.POST.get('current_password', '')
+    new_password = request.POST.get('new_password', '')
+    confirm_password = request.POST.get('confirm_password', '')
+
+    if new_password:
+        if not current_password:
+            django_messages.error(request, "Please enter your current password to change it.")
+        elif not request.user.check_password(current_password):
+            django_messages.error(request, "Current password is incorrect.")
+        elif new_password != confirm_password:
+            django_messages.error(request, "New passwords do not match.")
+        elif len(new_password) < 8:
+            django_messages.error(request, "New password must be at least 8 characters.")
+        else:
+            request.user.set_password(new_password)
+            request.user.save()
+            # Re-authenticate so the session doesn't expire
+            from django.contrib.auth import login
+            login(request, request.user)
+            django_messages.success(request, "Password changed successfully.")
+
+
 @login_required
 def profile(request):
     """Display and edit the current user's GitLab, GitHub credentials, and password."""
     from django.contrib import messages as django_messages
     user_profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    if request.method == "POST" and request.POST.get('section') == 'password':
+        # Its own form, so changing a password never touches the settings.
+        if not request.POST.get('new_password'):
+            django_messages.error(request, "Enter a new password.")
+        _change_password(request)
+        return redirect('accounts:profile')
     if request.method == "POST":
         # GitLab
         user_profile.gitlab_enabled = request.POST.get('gitlab_enabled') == 'on'
@@ -141,28 +174,8 @@ def profile(request):
         from athina_web.assignments.views import _refresh_env_for_user
         _refresh_env_for_user(request.user.id)
 
-        # Password change
-        current_password = request.POST.get('current_password', '')
-        new_password = request.POST.get('new_password', '')
-        confirm_password = request.POST.get('confirm_password', '')
-
-        if new_password:
-            if not current_password:
-                django_messages.error(request, "Please enter your current password to change it.")
-            elif not request.user.check_password(current_password):
-                django_messages.error(request, "Current password is incorrect.")
-            elif new_password != confirm_password:
-                django_messages.error(request, "New passwords do not match.")
-            elif len(new_password) < 8:
-                django_messages.error(request, "New password must be at least 8 characters.")
-            else:
-                request.user.set_password(new_password)
-                request.user.save()
-                # Re-authenticate so the session doesn't expire
-                from django.contrib.auth import login
-                login(request, request.user)
-                django_messages.success(request, "Password changed successfully.")
-
+        _change_password(request)
+        django_messages.success(request, "Profile saved.")
         return redirect('accounts:profile')
     active_providers = user_profile.get_active_providers()
     from django.urls import reverse
@@ -411,6 +424,7 @@ def user_list(request):
         "users": users,
         "user_profile": user_profile,
         "manageable_ids": manageable_ids,
+        "can_invite": request.user.is_superuser or user_profile.role == UserProfile.ROLE_FACULTY,
     })
 
 
@@ -515,9 +529,11 @@ def assign_tas(request):
                 request.user, removed_ta_ids=removed_ids)
 
             if courses_synced:
-                message = "TA assignments updated. Synced %d course group(s) on GitLab." % courses_synced
+                message = "TA assignments updated. GitLab access updated for %d course%s." % (
+                    courses_synced, '' if courses_synced == 1 else 's')
                 if members_removed:
-                    message += " Revoked access for %d unassigned TA(s)." % members_removed
+                    message += " Removed the access of %d unassigned TA%s." % (
+                        members_removed, '' if members_removed == 1 else 's')
                 messages.success(request, message)
             else:
                 messages.success(request, "TA assignments updated.")
@@ -568,6 +584,15 @@ def delete_user(request, user_id):
         raise Http404
 
     username = target.username
+    if request.method != 'POST':
+        from athina_web.assignments.models import Course
+        points = ['They can no longer log in. This cannot be undone.']
+        owned = Course.objects.filter(owner=target.pk).count()
+        if owned:
+            points.append('They own %d course%s. Those stay, but only administrators can open them.'
+                          % (owned, '' if owned == 1 else 's'))
+        return confirm_page(request, 'Delete the account of %s?' % username, points,
+                            'Delete account', reverse('accounts:user_list'))
     target.delete()
     messages.success(request, "User %s deleted." % username)
     return redirect('accounts:user_list')
@@ -799,7 +824,7 @@ def ta_invite(request, user_id=None):
                     ta.username, ta.email, request.user.username, message_id)
 
         if sent:
-            summary = "Sent credentials to %d TA(s)." % sent
+            summary = "Sent credentials to %d TA%s." % (sent, '' if sent == 1 else 's')
             if generated:
                 summary += (" New temporary passwords were generated for: %s. "
                             "They must be changed at first login."
@@ -826,6 +851,8 @@ def ta_invite(request, user_id=None):
             site_url=site_url, faculty_name=faculty_name,
             courses=_faculty_courses_for(single_target))
         preview_name = single_target.username
+        if not _profile_for(single_target).temp_password_is_fresh():
+            preview_context['password'] = '(a new temporary password)'
     else:
         preview_context = ta_email.sample_context()
         # The sample only supplies example *person* values: the site URL and the
@@ -865,6 +892,7 @@ def ta_invite(request, user_id=None):
             "default_body": ta_email.DEFAULT_BODY,
             "saved_subject": actor_profile.welcome_email_subject or '',
             "saved_body": actor_profile.welcome_email_body or '',
+            "values": {key: str(value) for key, value in preview_context.items()},
         },
         # TAs with no sendable password. Sending generates one for them, so warn
         # before they click rather than after.
@@ -902,13 +930,13 @@ def ta_invite_generate_missing(request):
         generated.append(ta.username)
 
     if generated:
-        messages.success(request, "Generated new temporary passwords for %d TA(s): %s. "
+        messages.success(request, "Generated new temporary passwords for %d TA%s: %s. "
                                   "They must be changed at first login."
-                         % (len(generated), ", ".join(generated)))
+                         % (len(generated), '' if len(generated) == 1 else 's', ", ".join(generated)))
     else:
         messages.info(request, "Every TA already has a valid temporary password.")
     if skipped:
-        messages.warning(request, "%d TA(s) have no email address and were skipped." % skipped)
+        messages.warning(request, "Skipped because they have no email address: %d." % skipped)
     return redirect('accounts:ta_invite')
 
 
@@ -925,6 +953,12 @@ def ta_invite_reset(request, user_id):
     if not _can_manage_user(request.user, actor_profile, target):
         raise Http404
 
+    if request.method != 'POST':
+        return confirm_page(
+            request, 'Give %s a new temporary password?' % target.username,
+            ['Their current password stops working at once, and they choose a new one at the '
+             'next login. Next, you review the email with the temporary password.'],
+            'Create temporary password', reverse('accounts:ta_invite_one', args=[target.pk]))
     _issue_temp_password(target)
 
     logging.getLogger('athina_web').info(

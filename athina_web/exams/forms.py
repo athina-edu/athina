@@ -51,8 +51,21 @@ class ExamForm(_Styled, forms.ModelForm):
     def switch_fields(self):
         return [self['on_' + name] for name in SWITCHES]
 
-    def plain_fields(self):
-        return [f for f in self if not f.name.startswith('on_')]
+    # Every field of Meta.fields once: (heading, fields).
+    SECTIONS = (
+        ('The basics', ('name', 'kind', 'instructions')),
+        ('When and how long', ('published', 'opens_at', 'closes_at', 'duration_minutes',
+                               'attempts_allowed')),
+        ('Questions and results', ('shuffle_questions', 'shuffle_options', 'results_released',
+                                   'show_answers')),
+        ('How long records are kept', ('final_grades_on', 'retention_months', 'media_days')),
+    )
+
+    def sections(self):
+        return [(title, [self[name] for name in names]) for title, names in self.SECTIONS]
+
+    def monitoring_fields(self):
+        return [self['random_checks'], self['seb_config_key']]
 
     def clean_seb_config_key(self):
         value = self.cleaned_data['seb_config_key'].strip().lower()

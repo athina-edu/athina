@@ -1,5 +1,5 @@
-<form method="post" class="form-inline" action="{% url 'exams:decide' exam_id=exam.pk attempt_id=attempt.pk %}">{% csrf_token %}
+<form method="post" class="decide" action="{% url 'exams:decide' exam_id=exam.pk attempt_id=attempt.pk %}">{% csrf_token %}
 <input type="hidden" name="event" value="{{ target }}">
-<input class="form-control form-control-sm mr-1" name="note" maxlength="500" placeholder="Note (optional)" aria-label="Note" value="{{ note }}">
-<button class="btn btn-sm btn-outline-success mr-1" name="decision" value="ok">No concern{% if target == 'rest' %} for all not reviewed{% endif %}</button>
-{% if target != 'rest' %}<button class="btn btn-sm btn-outline-info" name="decision" value="follow_up">Follow up</button>{% endif %}</form>
+<input class="form-control form-control-sm" name="note" maxlength="500" placeholder="Note (optional)" aria-label="Note" value="{{ note }}">
+<button class="btn btn-sm btn-outline-secondary" name="decision" value="ok">No concern{% if target == 'rest' %} for all not reviewed{% endif %}</button>
+{% if target != 'rest' %}<button class="btn btn-sm btn-outline-secondary" name="decision" value="follow_up">Follow up</button>{% endif %}</form>
