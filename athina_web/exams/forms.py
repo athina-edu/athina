@@ -36,7 +36,8 @@ class ExamForm(_Styled, forms.ModelForm):
                   'results_released', 'show_answers', 'random_checks', 'seb_config_key',
                   'final_grades_on', 'retention_months', 'media_days')
         widgets = {'instructions': forms.Textarea(attrs={'rows': 3})}
-        help_texts = {'kind': 'Only the name students see. Both work the same way.'}
+        help_texts = {'kind': 'Only the name students see. Both work the same way.',
+                      'final_grades_on': 'Filled in from the course\'s last day, if that is set.'}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

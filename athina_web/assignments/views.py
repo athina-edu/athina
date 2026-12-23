@@ -1384,7 +1384,8 @@ def course_create(request, **kwargs):
             form = CourseForm(request.POST)
         if form.is_valid():
             c = form.save(commit=False)
-            c.owner = request.user.id
+            if c.pk is None:  # an admin editing a course must not take it over
+                c.owner = request.user.id
             c.save()
             return redirect('assignments:course_detail', course_id=c.pk)
     else:

@@ -88,6 +88,25 @@ class FormHeaderTests(StaffCase):
             self.assertEqual(self.client.get(address)['Referrer-Policy'], 'same-origin')
 
 
+class CourseEndDateTests(StaffCase):
+    def test_new_exam_starts_from_it(self):
+        self.as_(self.faculty)
+        address = '/assignments/courses/%d/edit/' % self.course.pk
+        self.client.post(address, {'name': self.course.name, 'ends_on': '2031-03-19'})
+        self.assertContains(self.client.get(address), 'value="2031-03-19"')
+        page = self.client.get('/exams/new/%d/' % self.course.pk)
+        self.assertContains(page, 'value="2031-03-19"')
+        self.assertNotContains(self.client.get(self.staff('edit/')), '2031-03-19')
+
+    def test_an_admin_editing_the_course_does_not_take_it_over(self):
+        from django.contrib.auth.models import User
+        self.as_(User.objects.create_superuser('site-admin', password='pw'))
+        self.client.post('/assignments/courses/%d/edit/' % self.course.pk,
+                         {'name': self.course.name, 'ends_on': ''})
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.owner, self.faculty.pk)
+
+
 class SignInSettingsTests(StaffCase):
     def test_same_application_as_the_profile(self):
         from athina_web.recorder.models import GitLabApp

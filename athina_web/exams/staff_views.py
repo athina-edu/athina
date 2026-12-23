@@ -91,6 +91,8 @@ def create(request, course_id):
     if sibling:
         exam.final_grades_on = sibling.final_grades_on
         exam.retention_months, exam.media_days = sibling.retention_months, sibling.media_days
+    if course.ends_on:
+        exam.final_grades_on = course.ends_on
     return _edit(request, exam)
 
 
@@ -616,4 +618,5 @@ def sign_in_settings(request, exam):
             return redirect('exams:detail', exam_id=exam.pk)
         form.add_error(None, problem)
     return _page(request, 'sign_in_settings.html', exam, form=form, host=gitlab_host(owner_id),
+                 sign_in_ready=gitlab_for(exam.course)[1] is not None,
                  callback=request.build_absolute_uri(reverse('recorder:connect_callback')))

@@ -4,8 +4,10 @@
 {% block header %}{% exam_header exam 'sign-in' %}{% endblock %}
 {% block content %}
 <div class="narrow"><h2>Student sign-in with GitLab</h2>
-<p>You do this once, for all your courses. If the coding recorder already works, nothing is left to do.{% if course.owner == user.id %} You can also change it in <a href="{% url 'accounts:profile' %}#student-sign-in">your profile</a>.{% endif %}</p>
+{% if sign_in_ready %}<p><span class="status status-good">Set up</span> One GitLab application serves all your courses. Nothing to do here.</p>
+{% else %}<p>You do this once, for all your courses.</p>{% endif %}
 {% if not host %}<div class="alert alert-warning">First set the GitLab address in <a href="{% url 'accounts:profile' %}#gitlab">your profile</a>.</div>{% endif %}
+{% if sign_in_ready %}<details class="explain"{% if form.errors %} open{% endif %}><summary>Change the GitLab application</summary>{% endif %}
 {% include 'exams/_gitlab_app.html' %}
-<form method="post">{% csrf_token %}{% include 'ui/form_errors.html' %}{% for field in form %}{% include 'ui/field.html' with plain=1 %}{% endfor %}<button class="btn btn-primary">Save</button></form></div>
+<form method="post">{% csrf_token %}{% include 'ui/form_errors.html' %}{% for field in form %}{% include 'ui/field.html' with plain=1 %}{% endfor %}<button class="btn btn-primary">Save</button></form>{% if sign_in_ready %}</details>{% endif %}</div>
 {% endblock %}

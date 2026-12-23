@@ -17,6 +17,16 @@ class RecorderSettingsForm(forms.ModelForm):
         labels = {'enabled': 'Record how code is written for this assignment',
                   'ai_policy': 'AI policy', 'final_grades_on': 'Final grades recorded on',
                   'retention_months': 'Delete logs this many months after final grades'}
+        help_texts = {
+            'enabled': 'Records edits, pastes and terminal commands in the assignment folder, for '
+                       'students who install the VS Code extension and sign in. It never changes a '
+                       'grade, and work is graded even if a student does not use it. Turning it off '
+                       'stops new recording; existing logs stay until their deletion date.',
+            'ai_policy': 'A statement only: students see it in the recording notice, and you see it '
+                         'beside the results. It does not block AI tools or change what is recorded '
+                         'or flagged.',
+            'final_grades_on': 'Filled in from the course\'s last day, if that is set. Recording '
+                               'stops after this date.'}
 
     def clean_retention_months(self):
         value = self.cleaned_data['retention_months']

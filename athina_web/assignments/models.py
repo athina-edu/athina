@@ -9,6 +9,9 @@ class Course(models.Model):
     name = models.CharField(max_length=200)
     owner = models.IntegerField(editable=False, default=1)
     date_created = models.DateTimeField('Date Created', default=timezone.now, editable=False)
+    # Last day of the quarter or semester. Fills in "final grades recorded on"
+    # for new coding recorders and exams; those keep their own copy.
+    ends_on = models.DateField(null=True, blank=True)
 
     class Meta:
         verbose_name_plural = "courses"

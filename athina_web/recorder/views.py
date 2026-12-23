@@ -102,6 +102,8 @@ def settings_page(request, assignment_id):
         if sibling is not None:
             initial = {'final_grades_on': sibling.final_grades_on,
                        'retention_months': sibling.retention_months}
+        if assignment.course.ends_on:
+            initial['final_grades_on'] = assignment.course.ends_on
     if request.method == 'POST':
         form = RecorderSettingsForm(request.POST, instance=config)
         app_form = GitLabAppForm(request.POST)
@@ -127,6 +129,7 @@ def settings_page(request, assignment_id):
         app_form = GitLabAppForm(initial={'client_id': app.client_id if app else ''})
     return render(request, 'recorder/settings.html', {
         'assignment': assignment, 'config': config, 'form': form, 'app_form': app_form,
+        'sign_in_ready': gitlab_for(assignment.course)[1] is not None,
         'callback': request.build_absolute_uri(reverse('recorder:connect_callback')),})
 
 

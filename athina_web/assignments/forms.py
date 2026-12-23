@@ -58,7 +58,12 @@ class AssignmentForm(forms.ModelForm):
 class CourseForm(forms.ModelForm):
     class Meta:
         model = Course
-        fields = ('name',)
+        fields = ('name', 'ends_on')
+        labels = {'ends_on': 'Last day of the quarter or semester'}
+        help_texts = {'ends_on': 'Fills in the final grades date when you set up a quiz, an exam '
+                                 'or the coding recorder. Ones already set up keep their date.'}
+        widgets = {'ends_on': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'},
+                                              format='%Y-%m-%d')}
 
 
 class StudentForm(forms.ModelForm):

@@ -16,8 +16,8 @@ from athina_web.assignments import views as core
 from athina_web.assignments.models import Assignment, AssignmentRepo, Course, Student
 from athina_web.recorder import services
 from athina_web.recorder.analysis import analyse
-from athina_web.recorder.models import (Hold, Identity, PushReceipt, RecorderSettings, Session,
-                                        add_months)
+from athina_web.recorder.models import (GitLabApp, Hold, Identity, PushReceipt,
+                                        RecorderSettings, Session, add_months)
 
 from .base import RecorderCase, Script
 from .test_analysis import ANSWER
@@ -114,6 +114,21 @@ class PanelTests(PageCase):
         self.assertEqual((saved.delete_on, saved.origin), (date(2027, 9, 23), 'http://testserver'))
         self.assertEqual(self.faculty.recorder_gitlab_app.client_secret, 'sec')
         self.assertNotContains(self.client.get(url), 'value="sec"')
+
+    def test_settings_start_from_the_course_end_date(self):
+        other = Assignment.objects.create(name='SQL 2', course=self.course, owner=self.faculty.pk)
+        self.course.ends_on = date(2031, 3, 19)
+        self.course.save()
+        self.assertContains(self.client.get('/recorder/%d/settings/' % other.pk), '2031-03-19')
+        # Settings that exist keep the date they were saved with.
+        self.assertNotContains(self.client.get('/recorder/%d/settings/' % self.assignment.pk),
+                               '2031-03-19')
+
+    def test_gitlab_steps_are_folded_away_once_set_up(self):
+        url = '/recorder/%d/settings/' % self.assignment.pk
+        self.assertContains(self.client.get(url), 'Change the GitLab application')
+        GitLabApp.objects.all().delete()
+        self.assertNotContains(self.client.get(url), 'Change the GitLab application')
 
     def test_setup_page(self):
         self.client.logout()
