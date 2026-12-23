@@ -14,8 +14,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from . import faces, vault
-from .models import (GRACE, AccessLog, Attempt, Consent, Event, Exam, Hold, Media, ReferencePhoto,
-                     SitePolicy)
+from .models import (GRACE, AccessLog, Attempt, Consent, Event, Exam, Hold, Media, ReferencePhoto)
 from .switches import SWITCHES, severity_of
 
 log = logging.getLogger('athina_web.exams')
@@ -420,7 +419,7 @@ def deletion_blockers(course=None, student=None, exam=None):
 
 def policy_problems(exam):
     """Things the instructor should know before opening the exam."""
-    policy, on = SitePolicy.current(), exam.switches_for()
+    on = exam.switches_for()
     problems = []
     total = exam.questions.count()
     if not total:
@@ -429,9 +428,6 @@ def policy_problems(exam):
         if pool.questions.count() < pool.draw:
             problems.append('Pool “%s” has fewer questions than each student should get.'
                             % pool.name)
-    for name, switch in SWITCHES.items():
-        if exam.switches.get(name) and switch.site_key and not getattr(policy, switch.site_key):
-            problems.append('“%s” is ticked but not activated on this site.' % switch.label)
     if (on['gaze'] or on['liveness']) and not faces.browser_available():
         problems.append('Eye movement and liveness need files that are not installed. '
                         'Run: python manage.py exams_fetch_models')

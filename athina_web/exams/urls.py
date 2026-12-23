@@ -18,7 +18,6 @@ urlpatterns = [
     path('take/<uuid:public_id>/api/media/', student.media),
     path('take/<uuid:public_id>/api/submit/', student.submit),
     # Instructors and TAs.
-    path('site/', staff.site, name='site'),
     path('new/<int:course_id>/', staff.create, name='create'),
     path('<int:exam_id>/', staff.detail, name='detail'),
     path('<int:exam_id>/edit/', staff.edit, name='edit'),

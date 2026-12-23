@@ -17,27 +17,6 @@ from .switches import KINDS, SWITCHES, resolve
 GRACE = timedelta(seconds=20)  # network delay allowed for the last save
 
 
-class SitePolicy(models.Model):
-    """Single row (pk=1): which face-analysis features this installation uses.
-
-    Off until an administrator activates them, because some institutions and
-    places need approval first and others do not.
-    """
-    allow_snapshot_check = models.BooleanField('Automatic snapshot check', default=False)
-    allow_gaze = models.BooleanField('Eye and head movement', default=False)
-    allow_liveness = models.BooleanField('Liveness prompts', default=False)
-    allow_face_match = models.BooleanField('Automatic face matching', default=False)
-    note = models.TextField(
-        'Basis for this decision', blank=True, default='',
-        help_text='For example the approval reference, or why none is needed here.')
-    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    @classmethod
-    def current(cls):
-        return cls.objects.filter(pk=1).first() or cls(pk=1)
-
-
 class Exam(models.Model):
     KINDS = [('quiz', 'Quiz'), ('exam', 'Exam')]
 
@@ -98,13 +77,13 @@ class Exam(models.Model):
     def override_for(self, student):
         return self.overrides.filter(student=student).first() if student else None
 
-    def switches_for(self, student=None, policy=None):
-        """The switches in force, after the student's overrides and site policy."""
+    def switches_for(self, student=None):
+        """The switches in force, after the student's overrides."""
         wanted = {name: self.switches.get(name, s.default) for name, s in SWITCHES.items()}
         override = self.override_for(student)
         if override:
             wanted.update(override.switches)
-        return resolve(wanted, policy or SitePolicy.current())
+        return resolve(wanted)
 
 
 class Pool(models.Model):

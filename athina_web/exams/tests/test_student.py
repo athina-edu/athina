@@ -7,8 +7,7 @@ from django.test import Client
 from django.utils import timezone
 
 from athina_web.exams import services, vault
-from athina_web.exams.models import (Attempt, Consent, Event, Media, Override, Pool, ReferencePhoto,
-                                     SitePolicy)
+from athina_web.exams.models import (Attempt, Consent, Event, Media, Override, Pool, ReferencePhoto)
 from athina_web.recorder.models import Identity
 
 from .base import WEBM, ExamCase, jpeg
@@ -426,11 +425,8 @@ class MediaTests(ExamCase):
         self.attempt.save()
         self.upload('camera_clip', WEBM, status=410)
 
-    def test_face_checks_only_run_when_activated(self):
+    def test_face_checks_run_when_ticked(self):
         self.switch(check_snapshots=True, face_match=True)
-        self.assertFalse(self.exam.switches_for()['face_match'])
-        SitePolicy.objects.create(pk=1, allow_snapshot_check=True, allow_face_match=True)
-        self.assertTrue(self.exam.switches_for()['face_match'])
         self.agree()
         ReferencePhoto.objects.create(student=self.alice, file=vault.store(jpeg()))
         self.page = self.call('prepare')['page']
@@ -443,7 +439,6 @@ class MediaTests(ExamCase):
                          {'snapshot_problem', 'face_mismatch'})
 
     def test_broken_face_check_does_not_stop_the_exam(self):
-        SitePolicy.objects.create(pk=1, allow_snapshot_check=True)
         self.switch(check_snapshots=True)
         self.agree()
         self.page = self.call('prepare')['page']

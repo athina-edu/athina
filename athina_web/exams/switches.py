@@ -5,10 +5,14 @@ prevent cheating; every flag is a reason for a person to look, never a verdict.
 """
 from collections import OrderedDict, namedtuple
 
-Switch = namedtuple('Switch', 'label help default needs site_key student_text')
+Switch = namedtuple('Switch', 'label help default needs advice student_text')
 
-# needs: switches that must be on too. site_key: the SitePolicy field an
-# administrator has to activate first (None = always available).
+# needs: switches that must be on too. advice: reminder shown to the instructor,
+# who decides alone (None = nothing to check).
+CHECK_VIDEO = 'check that your university allows recording students'
+CHECK_FACE = 'check that your university and local law allow face analysis of students'
+CHECK_MATCH = 'check that your university and local law allow face recognition of students'
+
 SWITCHES = OrderedDict([
     ('fullscreen', Switch(
         'Full screen', 'Ask for full screen and log when it is left.', True, (), None,
@@ -28,37 +32,37 @@ SWITCHES = OrderedDict([
         'Your mouse or touch movement on the exam page is recorded.')),
     ('camera', Switch(
         'Camera', 'Video only, never sound. Short clips are kept around flagged moments.',
-        False, (), None,
+        False, (), CHECK_VIDEO,
         'Your camera is on during the exam, without sound. Video stays on your computer except '
         'for short clips around flagged moments, which are sent to your instructor.')),
     ('screen_share', Switch(
         'Screen share', 'Require sharing the whole screen. Keep short clips around flagged '
-        'moments and occasional pictures.', False, (), None,
+        'moments and occasional pictures.', False, (), CHECK_VIDEO,
         'You share your whole screen. Short clips around flagged moments and occasional '
         'pictures of it are kept. Close anything private first.')),
     ('id_snapshots', Switch(
         'ID snapshots', 'Take a photo at the start and at random times, for a person to compare '
-        'with the reference photo.', False, ('camera',), None,
+        'with the reference photo.', False, ('camera',), CHECK_VIDEO,
         'Photos are taken with your camera at the start and at random times, so that a person '
         'can check who is taking the exam.')),
     ('check_snapshots', Switch(
         'Check snapshots automatically', 'Flag snapshots that are dark or show no face or several '
-        'faces. Identifies nobody.', False, ('id_snapshots',), 'allow_snapshot_check',
+        'faces. Identifies nobody.', False, ('id_snapshots',), CHECK_FACE,
         'Software checks whether those photos are dark or show no face or several faces.')),
     ('gaze', Switch(
         'Eye and head movement', 'Flag looking away from the screen, no face, or several faces. '
-        'Analysed in the student\'s browser.', False, ('camera',), 'allow_gaze',
+        'Analysed in the student\'s browser.', False, ('camera',), CHECK_FACE,
         'Software in your browser follows your eyes and head to notice looking away from the '
         'screen, an empty seat, or another person. The measurements stay on your computer; only '
         'the flags are sent.')),
     ('liveness', Switch(
         'Liveness prompts', 'Ask at random times to turn the head or blink.', False, ('camera',),
-        'allow_liveness',
+        CHECK_FACE,
         'At random times you are asked to turn your head or blink. Software in your browser '
         'checks the movement.')),
     ('face_match', Switch(
         'Automatic face matching', 'Compare snapshots with the reference photo on this server.',
-        False, ('id_snapshots',), 'allow_face_match',
+        False, ('id_snapshots',), CHECK_MATCH,
         'Software compares the photos with your reference photo. The comparison score is kept; '
         'the face measurements are not.')),
     ('seb', Switch(
@@ -68,12 +72,11 @@ SWITCHES = OrderedDict([
 ])
 
 
-def resolve(wanted, policy):
-    """Drop switches the site has not activated, or whose requirement is off."""
+def resolve(wanted):
+    """Drop switches whose requirement is off."""
     result = {}
     for name, switch in SWITCHES.items():
         result[name] = bool(wanted.get(name)
-                            and (switch.site_key is None or getattr(policy, switch.site_key))
                             and all(result.get(need) for need in switch.needs))
     return result
 

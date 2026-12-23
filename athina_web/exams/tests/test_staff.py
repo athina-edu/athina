@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from athina_web.exams import services, vault
 from athina_web.exams.models import (AccessLog, Attempt, Event, Exam, Hold, Media, Override, Pool,
-                                     Question, ReferencePhoto, SitePolicy)
+                                     Question, ReferencePhoto)
 from athina_web.exams.switches import SWITCHES
 
 from .base import WEBM, ExamCase, jpeg
@@ -104,21 +104,15 @@ class EditingTests(StaffCase):
         self.assertFalse(exam.switches['fullscreen'])
         self.assertContains(self.client.get('/assignments/courses/%d/' % self.course.pk), 'Quiz 1')
 
-    def test_locked_features_cannot_be_forced(self):
+    def test_instructor_alone_decides_about_face_features(self):
         self.as_(self.faculty)
+        page = self.client.get(self.staff('edit/'))
+        self.assertContains(page, '(check that your university', count=7)
         self.client.post(self.staff('edit/'), self.form(on_face_match='on', on_gaze='on'))
         self.exam.refresh_from_db()
-        self.assertFalse(self.exam.switches['face_match'] or self.exam.switches['gaze'])
-        self.assertEqual(self.client.get('/exams/site/').status_code, 404)
-        self.as_(self.admin)
-        self.assertContains(self.client.post('/exams/site/', {'allow_gaze': 'on'}), 'Write down why')
-        self.client.post('/exams/site/', {'allow_gaze': 'on', 'note': 'Private site'})
-        self.as_(self.faculty)
-        self.client.post(self.staff('edit/'), self.form(on_gaze='on'))
-        self.exam.refresh_from_db()
-        self.assertTrue(self.exam.switches_for()['gaze'])
-        SitePolicy.objects.update(allow_gaze=False)  # withdrawing it works at once
-        self.assertFalse(self.exam.switches_for()['gaze'])
+        on = self.exam.switches_for()
+        self.assertTrue(on['face_match'] and on['gaze'] and on['id_snapshots'] and on['camera'])
+        self.assertFalse(on['liveness'])
 
     def test_bad_settings(self):
         self.as_(self.faculty)

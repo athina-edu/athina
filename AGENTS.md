@@ -243,7 +243,7 @@ Optional monitored quizzes and exams; user guide in `docs/exams.md`.
   rules (time, scoring, retention). `student_views.py` is everything under `/exams/take/`;
   `staff_views.py` is for instructors and TAs.
 - Browser code is in `static/athinaweb/exams/`; `face-logic.js` holds the thresholds.
-- Face features stay off until an administrator activates them at `/exams/site/`, and need
+- Instructors alone decide which switches an exam uses; there is no site-wide gate. Face features need
   `python manage.py exams_fetch_models`.
 - Student pages must load nothing from other sites. Do not set `Referrer-Policy: no-referrer` on
   pages with forms: browsers then send `Origin: null` and Django answers 403.

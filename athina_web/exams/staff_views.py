@@ -30,9 +30,9 @@ from athina_web.recorder.models import GitLabApp
 from athina_web.recorder.signin import gitlab_for
 
 from . import faces, services, vault
-from .forms import (ExamForm, ImportForm, OverrideForm, PoolForm, QuestionForm, SitePolicyForm)
+from .forms import (ExamForm, ImportForm, OverrideForm, PoolForm, QuestionForm)
 from .models import (AccessLog, Answer, Consent, Event, Exam, Hold, Media, Override, Pool,
-                     Question, ReferencePhoto, SitePolicy)
+                     Question, ReferencePhoto)
 from .security import staff_page
 from .services import Refused
 from .student_views import picture
@@ -48,11 +48,6 @@ def _can_see_media(user, course):
     return course.owner == user.id or bool(
         profile and profile.role == UserProfile.ROLE_TA
         and profile.managed_by.filter(id=course.owner).exists())
-
-
-def _is_admin(user):
-    profile = getattr(user, 'profile', None)
-    return user.is_superuser or bool(profile and profile.role == UserProfile.ROLE_ADMIN)
 
 
 def exam_view(manage=False, post=False):
@@ -106,13 +101,13 @@ def edit(request, exam):
 
 def _edit(request, exam):
     new = exam.pk is None
-    form = ExamForm(request.POST or None, instance=exam, policy=SitePolicy.current())
+    form = ExamForm(request.POST or None, instance=exam)
     if request.method == 'POST' and form.is_valid():
         exam = form.save()
         messages.success(request, 'Saved.')
         return redirect('exams:questions' if new else 'exams:detail', exam_id=exam.pk)
     return render(request, 'exams/edit.html', {'form': form, 'exam': exam, 'course': exam.course,
-                                               'new': new, 'admin': _is_admin(request.user)})
+                                               'new': new})
 
 
 @exam_view(manage=True, post=True)
@@ -605,27 +600,7 @@ def export(request, exam, attempt_id):
     return response
 
 
-# --- site and sign-in settings ---------------------------------------------
-
-@login_required
-@staff_page
-def site(request):
-    if not _is_admin(request.user):
-        raise Http404
-    policy = SitePolicy.current()
-    form = SitePolicyForm(request.POST or None, instance=policy)
-    if request.method == 'POST' and form.is_valid():
-        policy = form.save(commit=False)
-        policy.pk, policy.updated_by = 1, request.user
-        policy.save()
-        log.info('Exam site policy changed by user %s: %s', request.user.pk, {
-            n: getattr(policy, n) for n in SitePolicyForm.Meta.fields if n.startswith('allow_')})
-        messages.success(request, 'Saved. Instructors can now use the activated features.')
-        return redirect('exams:site')
-    return render(request, 'exams/site.html', {
-        'form': form, 'policy': policy, 'browser_ready': faces.browser_available(),
-        'server_ready': faces.available(matching=True)})
-
+# --- sign-in settings ------------------------------------------------------
 
 @exam_view(manage=True)
 def sign_in_settings(request, exam):

@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Exam, Override, Pool, Question, SitePolicy
+from .models import Exam, Override, Pool, Question
 from .switches import SWITCHES
 
 LOCAL = '%Y-%m-%dT%H:%M'
@@ -38,17 +38,14 @@ class ExamForm(_Styled, forms.ModelForm):
         widgets = {'instructions': forms.Textarea(attrs={'rows': 3}),
                    'alternative': forms.Textarea(attrs={'rows': 2})}
 
-    def __init__(self, *args, policy, **kwargs):
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.policy = policy
         current = self.instance.switches
         for name, switch in SWITCHES.items():
-            locked = bool(switch.site_key) and not getattr(policy, switch.site_key)
             field = forms.BooleanField(required=False, label=switch.label, help_text=switch.help,
-                                       initial=not locked and current.get(name, switch.default),
-                                       disabled=locked)
+                                       initial=current.get(name, switch.default))
             field.widget.attrs['class'] = 'form-check-input'
-            field.locked = locked
+            field.advice = switch.advice
             self.fields['on_' + name] = field
 
     def switch_fields(self):
@@ -86,19 +83,6 @@ class ExamForm(_Styled, forms.ModelForm):
     def save(self, commit=True):
         self.instance.switches = {name: self.cleaned_data['on_' + name] for name in SWITCHES}
         return super().save(commit)
-
-
-class SitePolicyForm(_Styled, forms.ModelForm):
-    class Meta:
-        model = SitePolicy
-        fields = ('allow_snapshot_check', 'allow_gaze', 'allow_liveness', 'allow_face_match', 'note')
-        widgets = {'note': forms.Textarea(attrs={'rows': 3})}
-
-    def clean(self):
-        data = super().clean()
-        if any(v for k, v in data.items() if k.startswith('allow_')) and not data.get('note'):
-            self.add_error('note', 'Write down why these features may be used here.')
-        return data
 
 
 class PoolForm(_Styled, forms.ModelForm):

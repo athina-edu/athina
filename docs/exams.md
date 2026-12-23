@@ -33,8 +33,7 @@ optional picture. Pools give every student a random few. Correcting an answer ke
 | Automatic face matching * | Snapshot unlike the reference photo |
 | Safe Exam Browser | Any other browser is refused |
 
-\* Face analysis. Off for the whole site until an administrator activates it at `/exams/site/` and
-writes down why it may be used. Eye movement and liveness run in the student's browser and send only
+\* Face analysis. Each instructor decides for their own exam; check that your university allows it. Eye movement and liveness run in the student's browser and send only
 the flags. Face matching and snapshot checks run on the Athina server. No outside service is used.
 
 **What is saved.** Camera and screen are recorded in 10-second pieces in the browser and thrown away,

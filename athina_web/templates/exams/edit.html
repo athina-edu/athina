@@ -16,11 +16,9 @@
 <p class="small text-muted">All optional. Students see what is on and agree before starting. None of this can prevent cheating:
 it leaves evidence for a person to review, and it cannot see phones or a second computer. You can change each one for a single student.</p>
 {% for field in form.switch_fields %}
-<div class="form-check mb-2">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.locked %} <span class="badge badge-secondary">not activated on this site</span>{% endif %}</label>
-<small class="form-text text-muted mt-0">{{ field.help_text }}</small></div>
+<div class="form-check mb-2">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+<small class="form-text text-muted mt-0">{{ field.help_text }}{% if field.field.advice %} ({{ field.field.advice }}){% endif %}</small></div>
 {% endfor %}
-{% if admin %}<p class="small"><a href="{% url 'exams:site' %}">Activate face-analysis features for this site</a></p>
-{% else %}<p class="small text-muted">An administrator activates face-analysis features for the site.</p>{% endif %}
 </div></div>
 <button class="btn btn-primary">Save</button>
 <a class="btn btn-secondary" href="{% if new %}{% url 'assignments:course_detail' course_id=course.pk %}{% else %}{% url 'exams:detail' exam_id=exam.pk %}{% endif %}">Cancel</a>
