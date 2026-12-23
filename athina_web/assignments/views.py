@@ -818,10 +818,13 @@ def assignment_view(request, assignment_id):
         # distributed (see _plagiarism_flag). Computed from the roster
         # actually being displayed, excluding students never checked.
         mean_sim, std_sim = _plagiarism_baseline([row[8] for row in rows])
+        from athina_web.recorder.gate import held_user_ids
+        held = held_user_ids(cur, course_id_val, assignment_id_val)
 
         users = []
         for user in rows:
-            status = _grading_status(user[3], user[6], user[10], user[4], user[5])
+            status = 'held' if user[0] in held else _grading_status(
+                user[3], user[6], user[10], user[4], user[5])
             repo_url = user[3] or ''
             issues_url = _repo_url_to_issues_url(repo_url, _get_owner_gitlab_host(assignment)) if assignment.output_method == 'gitlab_issues' else ''
             repo_web_url = _repo_url_to_web_url(repo_url)
@@ -1347,8 +1350,10 @@ class APIView(generics.ListAPIView):
     def get(self, request, *args, **kwargs):
         # The daemon polls this every minute, which makes it a dependable clock
         # for the once-a-day retention purge (a no-op the rest of the day).
+        from athina_web.recorder.gate import sync_all
         from athina_web.recorder.services import purge_if_due
         purge_if_due()
+        sync_all()
         return super().get(request, *args, **kwargs)
 
 
@@ -2924,6 +2929,21 @@ def _notify_student_repo(course, student, assignment=None, repo_url=None, force=
 
     from athina_web.accounts.resend_email import send_email_safe
 
+    from athina_web.recorder.gate import requires_recorder
+    recorder_text = recorder_html = ""
+    if requires_recorder(assignment):
+        setup_url = assignment.recorder.setup_url
+        recorder_text = (
+            "IMPORTANT: this assignment requires the coding recorder, a VS Code extension.\n"
+            "Without a recording of you working on it, you will not receive a grade.\n"
+            "Set it up before you start: %s\n"
+            "If you cannot use it, contact your instructor.\n\n" % setup_url)
+        recorder_html = (
+            "<p><strong>Important: this assignment requires the coding recorder</strong>, a VS Code "
+            "extension. Without a recording of you working on it, you will not receive a grade. "
+            "<a href=\"%s\">Set it up before you start</a>. If you cannot use it, contact your "
+            "instructor.</p>" % setup_url)
+
     assignment_name = assignment.name
     subject = "[Athina] Your repository for %s has been created" % course.name
     text_body = (
@@ -2931,11 +2951,12 @@ def _notify_student_repo(course, student, assignment=None, repo_url=None, force=
         "A new repository has been created for you in the course '%s'.\n\n"
         "Assignment: %s\n"
         "Repository URL: %s\n\n"
+        "%s"
         "You can start working on your assignment and push your code to this "
         "repository.\n\n"
         "If you have any questions, please contact your instructor.\n\n"
         "— Athina" % (course.name, assignment_name,
-                      repo.repository_url)
+                      repo.repository_url, recorder_text)
     )
     html_body = (
         "<p>Hello,</p>"
@@ -2946,11 +2967,12 @@ def _notify_student_repo(course, student, assignment=None, repo_url=None, force=
         "<li><strong>Repository URL:</strong> "
         "<a href=\"%s\">%s</a></li>"
         "</ul>"
+        "%s"
         "<p>You can start working on your assignment and push your code to this "
         "repository.</p>"
         "<p>If you have any questions, please contact your instructor.</p>"
         "<p>— Athina</p>" % (course.name, assignment_name,
-                              repo.repository_url, repo.repository_url)
+                              repo.repository_url, repo.repository_url, recorder_html)
     )
 
     message_id = send_email_safe(
@@ -3402,6 +3424,12 @@ def _build_readme(assignment):
             "in this folder. Read what is recorded, and set it up, before you start:",
             recorder.setup_url,
         ]
+        if recorder.required:
+            recorder_lines += [
+                "",
+                "**It is required.** Your work is not graded until Athina has recorded you",
+                "working on it. If you cannot use the recorder, contact your instructor.",
+            ]
 
     return "\n".join([
         "# %s" % (assignment.name if assignment is not None else "Assignment"),

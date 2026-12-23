@@ -14,8 +14,10 @@
 assignment folder.</p>
 <h2>How it is used</h2>
 <ul>
-  <li>Your instructor and the course's teaching assistants can see it.</li>
-  <li>It never changes your grade by itself. Anything unusual leads to a conversation with you.</li>
+{% if config.in_force %}  <li><strong>This assignment requires it.</strong> Your work is not graded until Athina has recorded
+      you working on it. If you cannot use the recorder, contact your instructor.</li>
+{% endif %}  <li>Your instructor and the course's teaching assistants can see it.</li>
+  <li>What is recorded never changes your grade by itself. Anything unusual leads to a conversation with you.</li>
   <li>It is deleted after <strong>{{ config.delete_on|date:"F j, Y" }}</strong>, unless it is needed
       for an open case, appeal or records request.</li>
   <li>You can pause it at any time from the status bar. A pause shows up as a gap.</li>

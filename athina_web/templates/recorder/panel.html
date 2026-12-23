@@ -15,6 +15,7 @@
 {% else %}
   <dl class="facts">
     <div><dt>Recording</dt><dd>{% if config.accepting %}<span class="status status-good">On</span>{% else %}<span class="status status-quiet">Off</span>{% endif %}</dd></div>
+    <div><dt>Needed for a grade</dt><dd>{{ config.in_force|yesno:"Yes,No" }}</dd></div>
     <div><dt>AI policy</dt><dd>{{ config.get_ai_policy_display }}</dd></div>
     <div><dt>Logs deleted after</dt><dd>{{ config.delete_on|date:"M j, Y" }}</dd></div>
   </dl>
@@ -29,7 +30,7 @@
     {% for row in rows %}
     <tr>
       <th scope="row"><a href="{% url 'recorder:student' assignment_id=assignment.pk student_id=row.student.pk %}">{{ row.student.email }}</a>
-        {% if row.hold %}<span class="badge badge-dark">On hold</span>{% endif %}</th>
+        {% if row.hold %}<span class="badge badge-dark">On hold</span>{% endif %}{% if row.exempt and config.in_force %} <span class="status status-quiet">Exempt</span>{% endif %}</th>
       {% if row.data %}
       <td>{% if row.data.coverage == 'good' %}<span class="status status-good">Complete</span>
         {% elif row.data.coverage == 'gaps' %}<span class="status status-warn" title="{{ row.data.gaps|join:'; ' }}">Gaps</span>

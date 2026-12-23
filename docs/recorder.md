@@ -2,8 +2,9 @@
 
 An optional, per-assignment recorder. A VS Code extension logs how code is written in the assignment
 folder and sends it to Athina; instructors and TAs see flags, a timeline and a replay under
-**Assignment → Coding process**. It is off until switched on for an assignment, never affects grading
-and never sends anything to the LLM.
+**Assignment → Coding process**. It is off until switched on for an assignment and never sends anything
+to the LLM. What is recorded never changes a grade, but an assignment can require that there is a
+recording (see below).
 
 ## Parts
 
@@ -15,6 +16,22 @@ and never sends anything to the LLM.
 | `athina_web/recorder/analysis.py` | Flags. **All thresholds are at the top of this file** |
 | `athina_web/recorder/services.py` | Storage, retention, comparison with submitted files |
 | `athina_web/recorder/views.py` | Panel, student page, export, holds, settings |
+
+## Requiring a recording for a grade
+
+With **Require a recording for a grade** ticked, a push is not graded until Athina has recorded that
+student editing at least one file for the assignment. One recording is enough from then on; whether it
+covers the submitted work is for the flags and the instructor. In a group, one member's is enough.
+
+- `athina_web/recorder/gate.py` publishes who has recorded into the grading database
+  (`assignmentdata`, variable `recorder_required`), after each change and on every daemon poll.
+- `athina/recorder_gate.py` holds the grade: it waits 45 seconds for a late upload, then opens a GitLab
+  issue that mentions the student (or adds a Canvas comment). Each later push adds a comment.
+- When the first recording arrives, or the student is exempted, the daemon grades the waiting commit,
+  with its own commit date, and closes the issue.
+- The repository email, README, setup page and recorder notice all say that it is required.
+- The rule ends after the final-grades date, because recording stops then too.
+- Update **both** images: an older daemon ignores the rule and grades everyone.
 
 ## Try it locally, with the real GitLab
 

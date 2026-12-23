@@ -19,6 +19,7 @@ urlpatterns = [
          views.student_events, name='events'),
     path('<int:assignment_id>/<int:student_id>/export/', views.export, name='export'),
     path('<int:assignment_id>/<int:student_id>/hold/', views.hold, name='hold'),
+    path('<int:assignment_id>/<int:student_id>/exempt/', views.exempt, name='exempt'),
     path('<int:assignment_id>/<int:student_id>/disconnect/', views.disconnect, name='disconnect'),
     path('<int:assignment_id>/<int:student_id>/delete/', views.delete, name='delete'),
 ]

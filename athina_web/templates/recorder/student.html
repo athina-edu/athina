@@ -72,6 +72,10 @@
 {% if can_manage %}
 <h2>Manage this recording</h2>
 <div class="manage panel">
+{% if config.in_force or exempt %}<form method="post" action="{% url 'recorder:exempt' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
+  {% if exempt %}<input type="hidden" name="action" value="end"><span>Graded without a recording.</span><button class="btn btn-outline-secondary btn-sm">Require a recording again</button>
+  {% else %}<input type="hidden" name="action" value="start"><span>Needs a recording for a grade.</span><button class="btn btn-outline-secondary btn-sm">Grade without a recording</button>{% endif %}
+</form>{% endif %}
 <form method="post" action="{% url 'recorder:hold' assignment_id=assignment.pk student_id=student.pk %}">{% csrf_token %}
   {% if hold %}<input type="hidden" name="action" value="release"><span>On hold, so it is not deleted.</span><button class="btn btn-outline-secondary btn-sm">Release the hold</button>
   {% else %}<input type="hidden" name="action" value="hold"><label class="m-0" for="hold-reason">Keep it for an open case. Reason</label><input class="form-control form-control-sm" id="hold-reason" name="reason" maxlength="300" required><button class="btn btn-outline-secondary btn-sm">Hold</button>{% endif %}

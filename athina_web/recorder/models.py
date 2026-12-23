@@ -44,6 +44,8 @@ class RecorderSettings(models.Model):
     # saved on. Provisioning needs it and runs outside any request.
     origin = models.CharField(max_length=255, blank=True, default='', editable=False)
     enabled = models.BooleanField(default=False)
+    # Only students with a recording (or an Exemption) get a grade. See gate.py.
+    required = models.BooleanField(default=False)
     ai_policy = models.CharField(max_length=20, choices=AI_POLICIES, default='no_ai')
     final_grades_on = models.DateField(
         help_text="Date final grades for the course are recorded. Upload keys stop working "
@@ -62,6 +64,10 @@ class RecorderSettings(models.Model):
     def uploads_end(self):
         return timezone.make_aware(
             datetime.combine(self.final_grades_on + timedelta(days=1), time.min))
+
+    @property
+    def in_force(self):
+        return self.enabled and self.required
 
     @property
     def accepting(self):
@@ -123,6 +129,8 @@ class Session(models.Model):
     next_seq = models.PositiveIntegerField(default=0)
     last_hash = models.CharField(max_length=64)
     bytes_stored = models.PositiveBigIntegerField(default=0)
+    # Whether a file was edited in it, not just VS Code opened.
+    edited = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['created_at', 'pk']
@@ -176,6 +184,19 @@ class Hold(models.Model):
     student = models.ForeignKey(Student, on_delete=models.PROTECT,
                                 related_name='recorder_holds')
     reason = models.CharField(max_length=300)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True,
+                                   on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        unique_together = ('assignment', 'student')
+
+
+class Exemption(models.Model):
+    """Lets one student be graded without a recording. Deliberately has no field for
+    the reason, which may be medical."""
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE)
+    student = models.ForeignKey(Student, on_delete=models.CASCADE)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True,
                                    on_delete=models.SET_NULL)
     created_at = models.DateTimeField(default=timezone.now)

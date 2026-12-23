@@ -16,7 +16,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from . import protocol
+from . import gate, protocol
 from .models import (AIStatement, Chunk, ConnectCode, RecorderSettings, Session, UploadToken)
 from .services import digest
 
@@ -170,10 +170,12 @@ def events(request, student, body):
         raise protocol.Invalid('bad first')
     if not isinstance(lines, list) or not 0 < len(lines) <= protocol.MAX_EVENTS:
         raise protocol.Invalid('bad number of events')
+    edited = False
     for index, line in enumerate(lines):
         event = protocol.check_event(line, first + index)
         if (first + index == 0) != (event['k'] == 'start'):
             raise protocol.Invalid('a session begins with exactly one start event')
+        edited = edited or event['k'] == 'edit'
 
     packed = zlib.compress('\n'.join(lines).encode('utf-8', 'surrogatepass'), 6)
     try:
@@ -181,6 +183,7 @@ def events(request, student, body):
             # Lock the student so parallel uploads cannot slip past the quota.
             type(student).objects.select_for_update().get(pk=student.pk)
             mine = Session.objects.filter(student=student, assignment=config.assignment)
+            first_work = edited and not mine.filter(edited=True).exists()
             session = mine.filter(uuid=session_id).first()
             if session is None:
                 if Session.objects.filter(uuid=session_id).exists():
@@ -204,9 +207,12 @@ def events(request, student, body):
             session.next_seq += len(lines)
             session.last_hash = digest_now
             session.bytes_stored += size
+            session.edited = session.edited or edited
             session.save()
             Chunk.objects.create(session=session, first_seq=first, count=len(lines),
                                  events=packed)
     except IntegrityError:
         return _error(409, 'out of step')
+    if first_work and config.required:
+        gate.sync(config)  # a grade may be waiting for this
     return JsonResponse({'next': session.next_seq, 'hash': session.last_hash})

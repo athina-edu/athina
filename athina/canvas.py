@@ -84,6 +84,16 @@ class Canvas:
             request_url("%s/assignments/%d/submissions/%d" % (self.base_url, self.configuration.assignment_id, user_id),
                         self.authorization_token, payload={'comment[text_comment]': comment}, method="put")
 
+    def submit_hold(self, user_object, message, issue=0):
+        """Tell a student why there is no grade yet. None when nothing could be sent."""
+        if self.authorization_token is None:
+            return None
+        self.submit_comment(user_object.user_id, message.replace('**', ''))
+        return 0
+
+    def close_hold(self, user_object, issue):
+        """Canvas comments stay as they are."""
+
     def submit_grade(self, user_id, user_values, grade, test_reports):
         if self.configuration.submit_results_as_file:
             # Uploading athina.py results as a report file (less spam on comments)

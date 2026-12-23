@@ -6,7 +6,7 @@ from .models import RecorderSettings
 class RecorderSettingsForm(forms.ModelForm):
     class Meta:
         model = RecorderSettings
-        fields = ('enabled', 'ai_policy', 'final_grades_on', 'retention_months')
+        fields = ('enabled', 'required', 'ai_policy', 'final_grades_on', 'retention_months')
         widgets = {
             'ai_policy': forms.Select(attrs={'class': 'form-control'}),
             'final_grades_on': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'},
@@ -15,18 +15,30 @@ class RecorderSettingsForm(forms.ModelForm):
                                                          'min': 1, 'max': 84}),
         }
         labels = {'enabled': 'Record how code is written for this assignment',
+                  'required': 'Require a recording for a grade',
                   'ai_policy': 'AI policy', 'final_grades_on': 'Final grades recorded on',
                   'retention_months': 'Delete logs this many months after final grades'}
         help_texts = {
             'enabled': 'Records edits, pastes and terminal commands in the assignment folder, for '
-                       'students who install the VS Code extension and sign in. It never changes a '
-                       'grade, and work is graded even if a student does not use it. Turning it off '
-                       'stops new recording; existing logs stay until their deletion date.',
+                       'students who install the VS Code extension and sign in. What is recorded never '
+                       'changes a grade. Turning it off stops new recording; existing logs stay until '
+                       'their deletion date.',
+            'required': 'Work is not graded until Athina has recorded the student editing a file for '
+                        'this assignment. Until then, every push gets an alert with the setup steps, '
+                        'and the repository email says so too. In a group, one member\'s recording is '
+                        'enough. You can exempt a student on their Coding process page.',
             'ai_policy': 'A statement only: students see it in the recording notice, and you see it '
                          'beside the results. It does not block AI tools or change what is recorded '
                          'or flagged.',
             'final_grades_on': 'Filled in from the course\'s last day, if that is set. Recording '
                                'stops after this date.'}
+
+    def clean(self):
+        data = super().clean()
+        if data.get('required') and not data.get('enabled'):
+            self.add_error('required', 'Students can only be required to record while recording is '
+                                       'on. Tick the box above too, or untick this one.')
+        return data
 
     def clean_retention_months(self):
         value = self.cleaned_data['retention_months']

@@ -118,6 +118,35 @@ class GitLabIssues:
         title = "%s — %s" % (student_name, self.configuration.gitlab_issues_title_prefix)
         return self._create_issue(title, str(comment), project_path)
 
+    def submit_hold(self, user_object, message, issue=0):
+        """Tell a student why there is no grade yet: an issue for the first push, a
+        comment on it for later ones (GitLab emails both). Returns the issue IID, or
+        None when nothing could be posted."""
+        project_path = self._repo_url_to_project_path(getattr(user_object, 'repository_url', '') or '')
+        if not project_path:
+            return None
+        if issue and self._add_note(project_path, issue, message):
+            return issue
+        name = user_object.user_fullname or user_object.secondary_id or str(user_object.user_id)
+        return self._create_issue("%s — Not graded: the coding recorder is required" % name, message,
+                                  project_path) or None
+
+    def close_hold(self, user_object, issue):
+        project_path = self._repo_url_to_project_path(getattr(user_object, 'repository_url', '') or '')
+        if not project_path:
+            return
+        self._add_note(project_path, issue, "This no longer holds back your grade. Your work is being graded now.")
+        request_url("https://%s/api/v4/projects/%s/issues/%s" % (self.configuration.git_url, project_path, issue),
+                    headers={"Authorization": "Bearer %s" % self.configuration.git_password},
+                    payload={"state_event": "close"}, method="put", return_type="json")
+
+    def _add_note(self, project_path, issue, text):
+        result = request_url(
+            "https://%s/api/v4/projects/%s/issues/%s/notes" % (self.configuration.git_url, project_path, issue),
+            headers={"Authorization": "Bearer %s" % self.configuration.git_password},
+            payload={"body": text}, method="post", return_type="json")
+        return bool(result and result.get("id"))
+
     # ------------------------------------------------------------------ #
     #  Internal helpers                                                    #
     # ------------------------------------------------------------------ #

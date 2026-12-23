@@ -12,6 +12,7 @@ from athina.file_functions import *
 from athina.tester.docker import *
 from athina.users import *
 from athina.users import Database, Users
+from athina import recorder_gate
 from athina.test_report import parse_records, derive_results
 
 try:
@@ -206,7 +207,13 @@ class Tester:
                                    timedelta(hours=self.configuration.grade_update_frequency) <=
                                    datetime.now(tzlocal()).replace(tzinfo=None))
 
-        if user_object.force_test or repo_mode_conditions or forced_testing or no_repo_mode_conditions:
+        wants_test = (user_object.force_test or repo_mode_conditions or forced_testing or
+                      no_repo_mode_conditions)
+        if wants_test and recorder_gate.hold(self.configuration, self.logger, self.e_learning, user_object,
+                                             [member for _, member in self._get_group_user_list(user_object)],
+                                             commit_date_being_tested):
+            user_object_list = [user_object]
+        elif wants_test:
             self.logger.logger.info(">> Testing")
 
             # Disable force testing just in case it was active
