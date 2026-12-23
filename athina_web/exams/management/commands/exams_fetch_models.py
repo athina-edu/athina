@@ -24,7 +24,7 @@ WANTED = {'package/vision_bundle.mjs': 'vision_bundle.js',
 
 
 class Command(BaseCommand):
-    help = 'Download the models for eye movement, liveness, snapshot checks and face matching.'
+    help = 'Download the models for eye movement, phones, liveness, snapshot checks and face matching.'
 
     def fetch(self, url, sha256):
         self.stdout.write('Downloading %s' % url)
@@ -53,6 +53,10 @@ class Command(BaseCommand):
         self.write(faces.MODELS, 'sface.onnx', self.fetch(
             ZOO + 'face_recognition_sface/face_recognition_sface_2021dec.onnx',
             '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79'))
+        self.write(browser, 'phone_detector.tflite', self.fetch(
+            'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/'
+            'int8/1/efficientdet_lite0.tflite',
+            '0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb'))
         # Last, because its presence is what says the browser part is complete.
         self.write(browser, 'face_landmarker.task', self.fetch(
             'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/'

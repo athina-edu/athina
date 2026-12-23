@@ -2,15 +2,17 @@
 // Angles are degrees from straight ahead: x > 0 is the student's own left, y > 0 is up.
 
 export const LIMITS = {
-  margin: 10,          // degrees beyond the calibrated screen edges
+  margin: 7,           // degrees beyond the calibrated screen edges
   head: 22,            // degrees the head alone may turn from its usual position
-  away: 3000,          // ms looking away before it is flagged
+  away: 2000,          // ms looking away before it is flagged
   missing: 3000,       // ms without a face
   several: 1500,       // ms with more than one face
   settle: 600,         // ms back to normal before an episode ends
-  glance: 700,         // a look away at least this long counts as a glance
-  glances: 6,          // this many in the same direction ...
-  glanceWindow: 120000 // ... within this time is a pattern
+  glance: 500,         // a look away at least this long counts as a glance
+  glances: 4,          // this many in the same direction ...
+  glanceWindow: 120000, // ... within this time is a pattern
+  lids: 0.5,           // eyelid score from which the eyes count as closed or lowered
+  blinking: 500        // ms; closed for longer is no blink but looking down
 };
 const EYE_DEGREES = 35; // how far an eye turns at a blendshape score of 1
 
@@ -38,11 +40,12 @@ export function calibrate(perDot) {
     .filter((samples) => samples.length >= 3)
     .map((samples) => ({ x: middle(samples.map((s) => s.x)), y: middle(samples.map((s) => s.y)),
       yaw: middle(samples.map((s) => s.yaw)),
-      pitch: middle(samples.map((s) => s.pitch)) }));
+      pitch: middle(samples.map((s) => s.pitch)), blink: middle(samples.map((s) => s.blink)) }));
   if (points.length < 3) return null;
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
   return { left: Math.max(...xs), right: Math.min(...xs), up: Math.max(...ys), down: Math.min(...ys),
-    yaw: middle(points.map((p) => p.yaw)), pitch: middle(points.map((p) => p.pitch)) };
+    yaw: middle(points.map((p) => p.yaw)), pitch: middle(points.map((p) => p.pitch)),
+    blink: Math.max(...points.map((p) => p.blink)) };
 }
 
 export function directionOf(sample, range, margin = LIMITS.margin) {
@@ -67,21 +70,27 @@ export class Attention {
   classify(sample) {
     if (sample.faces === 0) return { kind: 'face_missing', wait: this.limits.missing };
     if (sample.faces > 1) return { kind: 'multiple_faces', wait: this.limits.several };
-    if (sample.blink > 0.5) return 'unsure'; // closed eyes say nothing about direction
     const direction = directionOf(sample, this.range);
     return direction && { kind: 'looking_away', wait: this.limits.away, direction };
   }
 
   update(t, sample) {
-    const out = [], now = this.classify(sample);
-    if (now === 'unsure') return out;
+    const out = [];
+    let now, since = t;
+    // Looking down at a phone or notes lowers the eyelids almost like a blink.
+    if (sample.faces === 1 && sample.blink > Math.max(this.limits.lids, (this.range.blink ?? 0) + 0.15)) {
+      this.shut ??= t;
+      if (t - this.shut < this.limits.blinking) return out;
+      now = { kind: 'looking_away', wait: this.limits.away, direction: 'down' }; since = this.shut;
+    } else { this.shut = null; now = this.classify(sample); }
+    this.now = now;
     const e = this.episode;
     if (e && now && now.kind === e.kind) { e.last = t; e.direction ??= now.direction; }
     // A different or normal state must hold for a moment before the episode ends.
     if (e && (!now || now.kind !== e.kind) && t - e.last >= this.limits.settle) {
       this.close(e, out); this.episode = null;
     }
-    if (!this.episode && now) this.episode = { ...now, began: t, last: t, flagged: false };
+    if (!this.episode && now) this.episode = { ...now, began: since, last: t, flagged: false };
     const open = this.episode;
     if (open && !open.flagged && open.last - open.began >= open.wait) {
       open.flagged = true;
@@ -108,6 +117,27 @@ export class Attention {
   // Forget the current episode, e.g. while the page asks for a head turn.
   reset() { const out = []; if (this.episode?.flagged) this.close(this.episode, out);
     this.episode = null; return out; }
+}
+
+// Decides from single looks { t, score } whether a phone is really there: one very
+// clear look, or two fair ones close together. Same output as Attention.
+export class PhoneRule {
+  constructor() { this.hits = []; this.episode = null; }
+
+  update(t, score) {
+    if (score >= 0.4) this.hits.push({ t, score });
+    this.hits = this.hits.filter((h) => t - h.t <= 5000);
+    const seen = this.hits.length >= 2 || this.hits.some((h) => h.score >= 0.6);
+    if (seen && !this.episode) {
+      this.episode = { began: this.hits[0].t };
+      return [{ kind: 'phone_visible', phase: 'start', began: this.episode.began, detail: {} }];
+    }
+    if (!this.hits.length && this.episode) {
+      const { began } = this.episode; this.episode = null;
+      return [{ kind: 'phone_visible', phase: 'end', began, ended: t }];
+    }
+    return [];
+  }
 }
 
 export const PROMPTS = {

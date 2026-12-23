@@ -431,6 +431,9 @@ def policy_problems(exam):
     if (on['gaze'] or on['liveness']) and not faces.browser_available():
         problems.append('Eye movement and liveness need files that are not installed. '
                         'Run: python manage.py exams_fetch_models')
+    if on['phone'] and not faces.phone_available():
+        problems.append('Finding phones needs a file that is not installed. '
+                        'Run: python manage.py exams_fetch_models')
     if (on['check_snapshots'] or on['face_match']) and not faces.available(on['face_match']):
         problems.append('Snapshot checks need OpenCV and its models. '
                         'Run: pip install "athina[faces]" and python manage.py exams_fetch_models')

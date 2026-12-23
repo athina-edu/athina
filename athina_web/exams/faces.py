@@ -29,6 +29,10 @@ def available(matching=False):
     return os.path.exists(DETECTOR) and (not matching or os.path.exists(RECOGNISER))
 
 
+def phone_available():
+    return os.path.exists(os.path.join(settings.BASE_DIR, BROWSER_MODELS, 'phone_detector.tflite'))
+
+
 def browser_available():
     return os.path.exists(os.path.join(settings.BASE_DIR, BROWSER_MODELS, 'face_landmarker.task'))
 

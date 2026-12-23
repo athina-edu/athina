@@ -55,6 +55,11 @@ SWITCHES = OrderedDict([
         'Software in your browser follows your eyes and head to notice looking away from the '
         'screen, an empty seat, or another person. The measurements stay on your computer; only '
         'the flags are sent.')),
+    ('phone', Switch(
+        'Phone in view', 'Flag a phone that the camera can see. Checked in the student\'s browser. '
+        'Phones below the desk or behind the camera are not seen.', False, ('camera',), CHECK_VIDEO,
+        'Software in your browser looks for a phone in the camera picture. Only the flag and a '
+        'short clip are sent.')),
     ('liveness', Switch(
         'Liveness prompts', 'Ask at random times to turn the head or blink.', False, ('camera',),
         CHECK_FACE,
@@ -112,6 +117,7 @@ CLIENT_KINDS = {
                               'screen_share'),
     'face_missing': Kind('No face visible', MEDIUM, 'gaze'),
     'multiple_faces': Kind('More than one face visible', HIGH, 'gaze'),
+    'phone_visible': Kind('Phone visible', HIGH, 'phone'),
     'looking_away': Kind('Looked away from the screen', MEDIUM, 'gaze'),
     'repeated_glances': Kind('Kept glancing in the same direction', MEDIUM, 'gaze'),
     'recalibrated': Kind('Eye tracking was calibrated', INFO, 'gaze'),
@@ -149,6 +155,8 @@ def severity_of(kind, duration_ms=None):
         return HIGH if seconds >= 30 else MEDIUM if seconds >= 4 else LOW
     if kind in ('fullscreen_exit', 'mouse_left') and seconds >= 30:
         return MEDIUM
+    if kind == 'looking_away' and seconds < 4:
+        return LOW
     if kind in ('looking_away', 'face_missing') and seconds >= 20:
         return HIGH
     return base

@@ -1,7 +1,7 @@
 // node --test athina_web/exams/tests/js/*.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Attention, Liveness, calibrate, directionOf, measure } from '../../../static/athinaweb/exams/face-logic.js';
+import { Attention, Liveness, PhoneRule, calibrate, directionOf, measure } from '../../../static/athinaweb/exams/face-logic.js';
 
 const range = { left: 15, right: -15, up: 10, down: -12, yaw: 0, pitch: 0 };
 const ahead = { faces: 1, x: 0, y: 0, yaw: 0, pitch: 0, blink: 0 };
@@ -15,7 +15,7 @@ function play(attention, script, start = 0) {
 }
 
 test('looking around the screen is fine', () => {
-  const { out } = play(new Attention(range), [[5000, look(20)], [5000, look(-22, -18)], [5000, look(0, 18)]]);
+  const { out } = play(new Attention(range), [[5000, look(20)], [5000, look(-21, -18)], [5000, look(0, 16)]]);
   assert.deepEqual(out, []);
 });
 
@@ -29,9 +29,27 @@ test('a long look away is one event with direction and true length', () => {
 
 test('a short look, blinks and one odd sample do not count', () => {
   const a = new Attention(range);
-  assert.deepEqual(play(a, [[2000, look(40)], [3000, ahead], [4000, { ...look(0, -40), blink: 0.9 }], [1000, ahead]]).out, []);
-  const { out } = play(new Attention(range), [[2000, look(40)], [200, ahead], [2000, look(40)], [2000, ahead]]);
+  assert.deepEqual(play(a, [[1600, look(40)], [3000, ahead], [400, { ...look(0, -40), blink: 0.9 }], [1000, ahead]]).out, []);
+  const { out } = play(new Attention(range), [[1400, look(40)], [200, ahead], [1400, look(40)], [2000, ahead]]);
   assert.equal(out.filter((e) => e.phase === 'start').length, 1); // one dip does not split it
+});
+
+test('looking down with lowered eyelids is looking away, not a long blink', () => {
+  const down = { ...look(0, -25), blink: 0.6 };
+  const { out } = play(new Attention(range), [[1000, ahead], [4000, down], [2000, ahead]]);
+  assert.deepEqual(out.map((e) => [e.kind, e.phase]), [['looking_away', 'start'], ['looking_away', 'end']]);
+  assert.equal(out[0].detail.direction, 'down');
+  assert.equal(out[0].began, 1000);
+  // Someone whose eyelids look like that on the screen too is judged by direction only.
+  assert.deepEqual(play(new Attention({ ...range, blink: 0.48 }), [[4000, { ...ahead, blink: 0.6 }]]).out, []);
+});
+
+test('a phone needs one clear look or two fair ones', () => {
+  const run = (scores) => { const rule = new PhoneRule(); return scores.flatMap((s, i) => rule.update(i * 700, s)).map((e) => e.phase); };
+  assert.deepEqual(run([0, 0.45, 0, 0, 0, 0, 0, 0, 0, 0, 0.45, 0]), []);
+  assert.deepEqual(run([0, 0.7]), ['start']);
+  assert.deepEqual(run([0, 0.45, 0, 0.42]), ['start']);
+  assert.deepEqual(run([0.7, 0.7, 0, 0, 0.5, ...Array(10).fill(0)]), ['start', 'end']);
 });
 
 test('missing and extra faces', () => {
@@ -44,8 +62,8 @@ test('repeated glances the same way are a pattern, reported once', () => {
   const glance = [[1000, look(40)], [3000, ahead]];
   const { out } = play(new Attention(range), Array(9).fill(glance).flat());
   assert.deepEqual(out.map((e) => e.kind), ['repeated_glances']);
-  assert.deepEqual(out[0].detail, { direction: 'left', count: 6 });
-  const mixed = Array(4).fill([[1000, look(40)], [3000, ahead], [1000, look(-40)], [3000, ahead]]).flat();
+  assert.deepEqual(out[0].detail, { direction: 'left', count: 4 });
+  const mixed = Array(3).fill([[1000, look(40)], [3000, ahead], [1000, look(-40)], [3000, ahead]]).flat();
   assert.deepEqual(play(new Attention(range), mixed).out, []);
 });
 
@@ -59,7 +77,7 @@ test('reset ends an open event', () => {
 test('calibration uses the middle value and needs three good points', () => {
   const dot = (x, y) => [look(x, y), look(x, y), look(x, y), look(99, 99), look(x, y)];
   const r = calibrate([dot(0, 0), dot(12, 8), dot(-14, 8), dot(-12, -9), dot(13, -10)]);
-  assert.deepEqual(r, { left: 13, right: -14, up: 8, down: -10, yaw: 0, pitch: 0 });
+  assert.deepEqual(r, { left: 13, right: -14, up: 8, down: -10, yaw: 0, pitch: 0, blink: 0 });
   assert.equal(calibrate([dot(0, 0), dot(1, 1), [{ faces: 0 }], [], []]), null);
   assert.equal(directionOf(look(30, 0), r), 'left');
   assert.equal(directionOf(look(20, 0), r), null);

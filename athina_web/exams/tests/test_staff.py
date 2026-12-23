@@ -121,7 +121,7 @@ class EditingTests(StaffCase):
     def test_instructor_alone_decides_about_face_features(self):
         self.as_(self.faculty)
         page = self.client.get(self.staff('edit/'))
-        self.assertContains(page, '(check that your university', count=7)
+        self.assertContains(page, '(check that your university', count=8)
         self.client.post(self.staff('edit/'), self.form(on_face_match='on', on_gaze='on'))
         self.exam.refresh_from_db()
         on = self.exam.switches_for()

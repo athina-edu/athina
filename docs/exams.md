@@ -28,12 +28,13 @@ optional picture. Pools give every student a random few. Correcting an answer ke
 | Screen share | Stopped. Whole screen is required where the browser says what is shared |
 | ID snapshots | Shown next to the reference photo for a person to compare |
 | Check snapshots * | Dark picture, no face, several faces |
-| Eye and head movement * | Looking away 3 s or longer, repeated glances the same way, no face, several faces |
+| Eye and head movement * | Looking away 2 s or longer (also down, at a lap or desk), 4 glances the same way in 2 minutes, no face, several faces |
+| Phone in view | A phone the camera can see. In a test with 55 public photos a single look found about 6 in 10, often tiny phones; 3 of 120 photos without a phone looked like one, so two hits or one very clear one are needed |
 | Liveness prompts * | Head turn or blink not done within 12 s, twice |
 | Automatic face matching * | Snapshot unlike the reference photo |
 | Safe Exam Browser | Any other browser is refused |
 
-\* Face analysis. Each instructor decides for their own exam; check that your university allows it. Eye movement and liveness run in the student's browser and send only
+\* Face analysis. Each instructor decides for their own exam; check that your university allows it. Eye movement, phones and liveness run in the student's browser and send only
 the flags. Face matching and snapshot checks run on the Athina server. No outside service is used.
 
 **What is saved.** Camera and screen are recorded in 10-second pieces in the browser and thrown away,
@@ -44,7 +45,7 @@ Thresholds: `static/athinaweb/exams/face-logic.js` (`LIMITS`) and `exams/switche
 
 ```bash
 pip install ".[web,faces]"            # "faces" only for snapshot checks and face matching
-python manage.py exams_fetch_models   # 60 MB, only for the * features; checksums are verified
+python manage.py exams_fetch_models   # 65 MB, only for the * features and phones; checksums are verified
 python manage.py migrate
 ```
 
@@ -73,8 +74,8 @@ python manage.py migrate
 
 ## Limits
 
-- Phones, second computers, notes on the desk and people out of view are invisible unless the student
-  looks at them. A web page cannot lock a computer.
+- Phones below the desk or behind the camera, second computers, notes on the desk and people out of view
+  are invisible unless the student looks at them. Quick glances under half a second are not counted. A web page cannot lock a computer.
 - The student controls the browser. Someone skilled can fake a camera or silence flags, and a browser
   controlled by an AI agent can look like a person. Long silence is flagged; false calm is not.
 - Firefox does not report second displays or what kind of screen is shared. Phones and tablets mostly

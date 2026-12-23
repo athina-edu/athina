@@ -65,6 +65,7 @@
   <strong>Capturing now</strong>
   <video id="self" muted playsinline aria-label="Your camera"></video>
   <ul id="capture-list"></ul>
+  {% if visitor.preview %}<p id="seen" hidden></p>{% endif %}
   <button type="button" id="recalibrate" class="quiet" hidden>Recalibrate eye tracking</button>
 </aside>
 

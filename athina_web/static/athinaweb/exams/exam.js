@@ -1,6 +1,6 @@
 // Load the other modules with this file's ?v=, so all come from the same release.
 const load = (name) => import(`./${name}.js${new URL(import.meta.url).search}`);
-const [{ Camera, Clips, Screen }, { Attention, Liveness, PROMPTS, calibrate }, { PageWatch }] =
+const [{ Camera, Clips, Screen }, { Attention, Liveness, PROMPTS, PhoneRule, calibrate }, { PageWatch }] =
   await Promise.all(['capture', 'face-logic', 'watch'].map(load));
 
 const config = JSON.parse(document.getElementById('config').textContent);
@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let on = config.switches;
 let page = '', number = 0, questions = [], deadline = null, over = false, running = false;
-let watch, camera, screenShare, face, attention, range, clips = [];
+let watch, camera, screenShare, face, phone, attention, range, clips = [];
 
 document.querySelectorAll('time').forEach((el) => {
   el.textContent = new Date(el.dateTime).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -48,7 +48,7 @@ function fatal(error) {
 const pending = new Map(), ongoing = new Map();
 let clipCount = 0;
 const CLIP = new Set(['focus_lost', 'side_panel', 'scripted_input', 'paste_blocked', 'camera_frozen', 'face_missing',
-  'multiple_faces', 'looking_away', 'repeated_glances', 'liveness_failed', 'mouse_left', 'fullscreen_exit']);
+  'multiple_faces', 'phone_visible', 'looking_away', 'repeated_glances', 'liveness_failed', 'mouse_left', 'fullscreen_exit']);
 const lastClip = {};
 
 function flag(kind, detail = {}, began = performance.now(), ended = null) {
@@ -198,12 +198,16 @@ async function setup() {
       await startScreen(); captureList();
     }).done;
   }
-  if (on.gaze || on.liveness) {
-    await step('Movement check. Sit as you will during the exam.', 'Load', async () => {
-      try { await loadFace(); return 'Ready'; } catch (error) {
-        console.error(error); face = null; flag('analysis_unavailable')();
-        return 'Not available in this browser. You can continue; your instructor will see this.';
+  if (on.gaze || on.liveness || on.phone) {
+    await step('Camera checks. Sit as you will during the exam.', 'Load', async () => {
+      let missing = false;
+      if (on.gaze || on.liveness) try { await loadFace(); } catch (error) {
+        console.error(error); face = null; missing = true; flag('analysis_unavailable', { reason: 'face and eyes' })();
       }
+      if (on.phone) try { await loadPhone(); } catch (error) {
+        console.error(error); phone = null; missing = true; flag('analysis_unavailable', { reason: 'phone' })();
+      }
+      return missing ? 'Not everything works in this browser. You can continue; your instructor will see this.' : 'Ready';
     }).done;
   }
   if (on.gaze && face) {
@@ -261,6 +265,7 @@ function captureList() {
   if (camera?.live) items.push('Camera: on, no sound');
   if (screenShare?.live) items.push('Screen: on');
   if (on.gaze && face) items.push('Eye and head movement: checked on this computer');
+  if (phone) items.push('Phone in view: checked on this computer');
   if (on.log_mouse && running) items.push('Mouse movement');
   $('capture').hidden = !items.length || Boolean(over);
   $('self').hidden = !camera?.live;
@@ -277,6 +282,26 @@ async function loadFace() {
   face.onError = () => { face = null; flag('analysis_unavailable')(); captureList(); };
   if (!(await face.collect(1500)).length) throw new Error('No measurements.');
 }
+
+async function loadPhone() {
+  const { PhoneFinder } = await load('phone'), rule = new PhoneRule();
+  phone = new PhoneFinder(camera.video, (t, score) => {
+    seen.phone = score; if (running) handle(rule.update(t, score));
+  });
+  phone.onError = () => { phone = null; flag('analysis_unavailable', { reason: 'phone' })(); captureList(); };
+  await phone.load();
+}
+
+// Only in the instructor's preview: what the checks notice at this moment.
+const seen = {};
+if (config.suffix) setInterval(() => {
+  $('seen').hidden = !running || Boolean(over) || !(attention || phone);
+  const looks = attention?.now, parts = [];
+  if (attention) parts.push(!looks ? 'looking at the screen' : looks.kind === 'looking_away' ? 'looking ' + looks.direction
+    : looks.kind === 'face_missing' ? 'no face' : 'several faces');
+  if (phone) parts.push(seen.phone >= 0.4 ? 'phone' : 'no phone');
+  $('seen').textContent = 'Preview only. Noticed now: ' + parts.join(', ');
+}, 300);
 
 async function runCalibration() {
   const dot = $('dot'), perDot = [];
@@ -488,7 +513,7 @@ function finished(text) {
 async function shutdown(send = false) {
   if (over) return;
   over = true;
-  watch?.stop(); face?.stop();
+  watch?.stop(); face?.stop(); phone?.stop();
   ongoing.forEach((e) => { e.duration = performance.now() - e.began; pending.set(e.uid, e); });
   ongoing.clear();
   const last = Promise.all(clips.map((c) => c.stop()));
