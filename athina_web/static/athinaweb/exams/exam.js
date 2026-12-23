@@ -47,7 +47,7 @@ function fatal(error) {
 
 const pending = new Map(), ongoing = new Map();
 let clipCount = 0;
-const CLIP = new Set(['focus_lost', 'side_panel', 'scripted_input', 'paste_blocked', 'camera_frozen', 'face_missing',
+const CLIP = new Set(['focus_lost', 'side_panel', 'scripted_input', 'answer_not_by_hand', 'paste_blocked', 'camera_frozen', 'face_missing',
   'multiple_faces', 'phone_visible', 'looking_away', 'repeated_glances', 'liveness_failed', 'mouse_left', 'fullscreen_exit']);
 const lastClip = {};
 

@@ -1,15 +1,17 @@
 // What the page itself can notice. A web page cannot lock a computer; it only
 // sees some of the ways out.
 
+const { HandRule } = await import(`./pointer-logic.js${new URL(import.meta.url).search}`);
+
 export class PageWatch {
   // flag(kind, detail, began) returns a function that ends the event.
   constructor(switches, flag, onFullscreen) {
     Object.assign(this, { on: switches, flag, onFullscreen, open: {}, points: [], quiet: 0 });
     this.stopper = new AbortController();
-    if (switches.log_focus) { this.focus(); this.layout(); this.additions(); }
+    if (switches.log_focus) { this.focus(); this.layout(); this.additions(); this.browser(); }
     if (switches.block_paste) this.clipboard();
     if (switches.fullscreen) this.fullscreen();
-    if (switches.log_mouse) this.pointer();
+    if (switches.log_mouse) { this.pointer(); this.hand(); }
     for (const type of ['click', 'change', 'input']) {
       this.listen(document, type, (e) => {
         if (!e.isTrusted && e.target.closest?.('#questions')) this.once('scripted_input', 60000);
@@ -133,9 +135,44 @@ export class PageWatch {
     });
   }
 
+  // Browsers driven by software usually say so, and so do those inside other programs.
+  browser() {
+    if (navigator.webdriver) this.once('automated_browser');
+    if (/\bElectron\//.test(navigator.userAgent)) this.once('embedded_browser');
+  }
+
+  // Did a hand bring the pointer to each answer?
+  hand() {
+    const rule = new HandRule(), item = (e) => e.target.closest?.('#questions label');
+    let told = 0, last = -1e9, found = null;
+    this.tell = () => {
+      if (!found || found.count === told) return;
+      told = found.count; last = performance.now();
+      this.flag('answer_not_by_hand', found)();
+    };
+    this.listen(document, 'pointermove', (e) => {
+      if (!e.isTrusted || e.pointerType !== 'mouse') return;
+      const all = e.getCoalescedEvents?.() ?? [];
+      for (const p of all.length ? all : [e]) rule.move(p.timeStamp, p.clientX, p.clientY);
+    }, true);
+    this.listen(document.documentElement, 'mouseleave', () => rule.left());
+    this.listen(document, 'pointerdown', (e) => {
+      if (e.isTrusted) rule.down(e.timeStamp, e.clientX, e.clientY, item(e), e.pointerType === 'mouse', { width: innerWidth, height: innerHeight });
+    }, true);
+    this.listen(document, 'keydown', (e) => { if (e.isTrusted && (e.key === ' ' || e.key.startsWith('Arrow'))) rule.key(e.timeStamp); }, true);
+    this.listen(document, 'change', (e) => {
+      if (!e.isTrusted || !item(e)) return; // made by a script: flagged as scripted_input
+      const odd = rule.answer(e.timeStamp, item(e));
+      if (!odd) return;
+      found = { ...odd, question: [...document.querySelectorAll('#questions .question')].indexOf(e.target.closest('.question')) + 1 };
+      if (performance.now() - last > 60000) this.tell();
+    }, true);
+  }
+
   takePoints() { return this.points.splice(0, 400); }
 
   stop() {
+    this.tell?.();
     Object.keys(this.open).forEach((kind) => this.end(kind));
     this.stopper.abort(); this.observer?.disconnect();
   }

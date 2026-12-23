@@ -21,9 +21,9 @@ optional picture. Pools give every student a random few. Correcting an answer ke
 | Checkbox | What is flagged |
 |---|---|
 | Full screen | Leaving it |
-| Leaving the page | Alt-Tab, other tabs and windows, side panels, a second display (Chrome, Edge), content added by extensions, and answers given right after coming back |
+| Leaving the page | Alt-Tab, other tabs and windows, side panels, a second display (Chrome, Edge), a browser that says it is controlled by software or built into another program (VS Code), content added by extensions, and answers given right after coming back |
 | Block copy and paste | Attempts to copy, paste, print or open developer tools |
-| Mouse movement | Path for replay, long absences, clicks made by scripts |
+| Mouse movement | Path for replay, long absences, answers not clicked by a hand (below), clicks made by scripts |
 | Camera | Stopped, covered, frozen picture, software cameras |
 | Screen share | Stopped. Whole screen is required where the browser says what is shared |
 | ID snapshots | Shown next to the reference photo for a person to compare |
@@ -40,6 +40,12 @@ the flags. Face matching and snapshot checks run on the Athina server. No outsid
 Eye tracking is set up with a dot that visits the four corners. If the eyes do not follow it, the student has to
 repeat it. After three tries they may continue, less exact settings are used, and it is flagged: some eyes and
 glasses cannot be tracked. Blinks are compared with the student's own open eyes.
+
+**Answers not clicked by a hand.** AI tools usually put the pointer on an answer in one jump. For each answer the
+page checks for a jump, a perfectly even straight line, or no click or key press on that answer at all. Two of
+the last five answers must be odd before anything is flagged. Touch, pen and keyboard answers are not judged by
+movement. Remote desktops, voice control, eye-controlled pointers and some screen readers also jump: use
+**Adjust** to set Mouse movement to Off for a student who needs them. Limits: `static/athinaweb/exams/pointer-logic.js`.
 
 **What is saved.** Camera and screen are recorded in 10-second pieces in the browser and thrown away,
 except the pieces around a flag: at most one per kind of flag every 45 s and 40 flags per attempt.
@@ -87,7 +93,7 @@ phones, eye movement, other people, photos, liveness and face matching.
 - Phones below the desk or behind the camera, second computers, notes on the desk and people out of view
   are invisible unless the student looks at them. Quick glances under half a second are not counted. A web page cannot lock a computer.
 - The student controls the browser. Someone skilled can fake a camera or silence flags, and a browser
-  controlled by an AI agent can look like a person. Long silence is flagged; false calm is not.
+  controlled by an AI agent that imitates a hand, or uses the keyboard, looks like a person. Long silence is flagged; false calm is not.
 - Firefox does not report second displays or what kind of screen is shared. Phones and tablets mostly
   cannot share the screen. Eye tracking needs WebGL.
 - Face analysis works less well for some people, in bad light, and with some glasses. The face models

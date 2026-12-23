@@ -21,15 +21,17 @@ SWITCHES = OrderedDict([
         'Leaving the page', 'Log Alt-Tab, tab switches, lost focus, browser side panels and '
         'second displays.', True, (), None,
         'Switching to another tab, window or app is logged with the time and how long it lasted. '
-        'Browser side panels and a second display are logged where the browser reports them.')),
+        'Browser side panels and a second display are logged where the browser reports them. So is a browser that is '
+        'controlled by software or built into another program.')),
     ('block_paste', Switch(
         'Block copy and paste', 'Block copy, paste, printing and the right-click menu; log '
         'attempts.', True, (), None,
         'Copy, paste, printing and the right-click menu are blocked, and attempts are logged.')),
     ('log_mouse', Switch(
-        'Mouse movement', 'Record the pointer path, and flag it leaving the page or clicks made '
-        'by software.', False, (), None,
-        'Your mouse or touch movement on the exam page is recorded.')),
+        'Mouse movement', 'Record the pointer path. Flag it leaving the page, and answers clicked '
+        'without the movement a hand makes, as AI tools do.', False, (), None,
+        'Your mouse or touch movement on the exam page is recorded, and answers that seem to be '
+        'clicked by software are logged.')),
     ('camera', Switch(
         'Camera', 'Video only, never sound. Short clips are kept around flagged moments.',
         False, (), CHECK_VIDEO,
@@ -101,12 +103,17 @@ CLIENT_KINDS = {
                        MEDIUM, 'log_focus'),
     'page_modified': Kind('Something else added content to the exam page (browser extension)',
                           LOW, 'log_focus'),
+    'automated_browser': Kind('The browser says it is controlled by software', HIGH, 'log_focus'),
+    'embedded_browser': Kind('Exam opened inside another program, such as VS Code', MEDIUM,
+                             'log_focus'),
     'fullscreen_exit': Kind('Left full screen', LOW, 'fullscreen'),
     'fullscreen_unavailable': Kind('This browser cannot do full screen', INFO, 'fullscreen'),
     'copy_blocked': Kind('Tried to copy', LOW, 'block_paste'),
     'paste_blocked': Kind('Tried to paste', MEDIUM, 'block_paste'),
     'shortcut_blocked': Kind('Used a blocked shortcut', LOW, 'block_paste'),
     'mouse_left': Kind('Pointer left the page', LOW, 'log_mouse'),
+    'answer_not_by_hand': Kind('Answers clicked without the movement a hand makes', HIGH,
+                               'log_mouse'),
     'scripted_input': Kind('Input was made by software, not by a person', HIGH, None),
     'camera_stopped': Kind('Camera stopped', HIGH, 'camera'),
     'camera_covered': Kind('Camera is dark or covered', MEDIUM, 'camera'),
