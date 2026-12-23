@@ -126,12 +126,21 @@ if ($('continue')) {
       config.consented = true;
       const state = await call('prepare', {});
       page = state.page; on = state.switches; number = state.number;
+      tabs?.postMessage(config.api + config.suffix);
       await setup();
     } catch (error) { problem(error.message); $('continue').disabled = false; }
   });
   // Only now does a click do something.
   $('continue').disabled = false; $('loading').hidden = true;
 }
+
+// Only one tab can use the camera on some systems. When an exam is opened in
+// another tab, this one lets go, unless it is a different exam in progress.
+const tabs = window.BroadcastChannel && new BroadcastChannel('athina-exam');
+tabs?.addEventListener('message', ({ data }) => {
+  if (!page || over || (running && data !== config.api + config.suffix)) return;
+  fatal(new Failure('An exam was opened in another tab, so this one has stopped. Continue there, or reload this page.', 409));
+});
 
 async function safeExamBrowser() {
   const security = window.SafeExamBrowser?.security;
@@ -160,7 +169,10 @@ function step(label, button, action) {
 function readable(error) {
   if (error.name === 'NotAllowedError') return 'Permission was not given. Allow it in the browser and try again.';
   if (error.name === 'NotFoundError') return 'No camera was found.';
-  if (error.name === 'NotReadableError') return 'The computer did not allow it. Close other programs that use the camera or share the screen, and check the system’s privacy settings.';
+  if (['NotReadableError', 'AbortError'].includes(error.name)) {
+    return 'Something else is using it, or the computer does not allow it. Close other tabs and programs that use the camera '
+      + `(Zoom, Teams, another browser), then press the button again. If that does not help, restart the browser. (${error.message})`;
+  }
   return error.message;
 }
 
@@ -222,6 +234,7 @@ async function startCamera() {
       if (bad) issues[kind] ??= flag(kind, detail, performance.now() - since); else { issues[kind]?.(); delete issues[kind]; }
       if (kind === 'virtual_camera') { issues[kind]?.(); delete issues[kind]; }
     } });
+  if (over) { camera.stop(); return; } // stopped while the browser was asking
   clips = clips.filter((c) => c.kind !== 'camera_clip');
   clips.push(new Clips(camera.stream, 'camera_clip', 400000, upload));
 }

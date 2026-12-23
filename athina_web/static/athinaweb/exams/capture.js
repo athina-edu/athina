@@ -70,12 +70,24 @@ async function play(video, stream) {
   if (!video.videoWidth) await new Promise((r) => video.addEventListener('loadeddata', r, { once: true }));
 }
 
+// Windows, and Firefox there in particular, can refuse a camera that was let go
+// a moment ago, or one that dislikes the wanted size. Try again, asking for less.
+async function openCamera() {
+  const wanted = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 }, facingMode: 'user' };
+  for (const video of [wanted, wanted, true]) {
+    try { return await navigator.mediaDevices.getUserMedia({ audio: false, video }); } catch (error) {
+      if (video === true || !['NotReadableError', 'AbortError', 'OverconstrainedError'].includes(error.name)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+}
+
 export class Camera {
   constructor(video) { this.video = video; this.live = false; }
 
   async start({ onStop, onIssue }) {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: false,
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15 }, facingMode: 'user' } });
+    this.stop(); // never hold a second copy
+    this.stream = await openCamera();
     const track = this.stream.getVideoTracks()[0];
     this.label = track.label;
     await play(this.video, this.stream);
