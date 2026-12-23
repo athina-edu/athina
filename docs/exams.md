@@ -72,6 +72,12 @@ python manage.py migrate
 - Records are deleted a set number of months after final grades; photos and clips can go earlier. The
   daemon's regular poll triggers this daily. A **hold** on an attempt blocks deletion.
 
+## A student without a working camera
+
+The exam does not start without a camera it requires. **Adjust** next to the student, set Camera to Off,
+and ask them to reload. This also works during an attempt. Everything that needs the camera is then off:
+phones, eye movement, other people, photos, liveness and face matching.
+
 ## Limits
 
 - Phones below the desk or behind the camera, second computers, notes on the desk and people out of view

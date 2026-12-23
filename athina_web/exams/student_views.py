@@ -80,10 +80,8 @@ def take(request, public_id):
         if not exam.published:
             raise Http404
         return redirect('exams:sign_in', public_id=exam.public_id)
-    policy_switches = exam.switches_for(visitor.student)
     attempt = services.open_attempt(exam, visitor.student, visitor.user)
-    # An attempt under way keeps the conditions the student agreed to.
-    switches = attempt.switches if attempt and attempt.started_at else policy_switches
+    switches = services.switches_in_force(exam, visitor.student, attempt)
     version, text = services.notice(exam, switches)
     blocked = ''
     if attempt is None:
@@ -216,7 +214,8 @@ def seb(request, exam, visitor):
 @_call
 def consent(request, exam, visitor):
     body = _body(request)
-    switches = exam.switches_for(visitor.student)
+    switches = services.switches_in_force(
+        exam, visitor.student, services.open_attempt(exam, visitor.student, visitor.user))
     version, text = services.notice(exam, switches)
     if body.get('version') != version:
         raise Refused('The conditions have changed. Reload the page to read them.', 409)
@@ -229,8 +228,7 @@ def consent(request, exam, visitor):
 def prepare(request, exam, visitor):
     """Before the clock starts: claims the attempt so checks can be uploaded."""
     current = services.open_attempt(exam, visitor.student, visitor.user)
-    switches = (current.switches if current and current.started_at
-                else exam.switches_for(visitor.student))
+    switches = services.switches_in_force(exam, visitor.student, current)
     version, _ = services.notice(exam, switches)
     if visitor.student and not services.has_consent(exam, visitor.student, version):
         raise Refused('Read the conditions and press Continue first.')

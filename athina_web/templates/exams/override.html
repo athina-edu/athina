@@ -6,6 +6,6 @@
 <div class="mt-2 col-lg-7 p-0"><h4>Adjust for {{ student.email }}</h4>
 <p class="small text-muted">Do not write down the reason anywhere here. Teaching assistants only see that something is adjusted. Extra time is added to the time limit and to the closing time.</p>
 <form method="post">{% csrf_token %}
-{% for field in form %}{% include 'exams/field.html' %}{% if field.name == 'closes_at' %}<h5 class="mt-4">Monitoring for this student</h5><p class="small text-muted">Changes apply from the next attempt.</p>{% endif %}{% endfor %}
+{% for field in form %}{% include 'exams/field.html' %}{% if field.name == 'closes_at' %}<h5 class="mt-4">Monitoring for this student</h5><p class="small text-muted">Turning something off works at once, also for an attempt under way: the student reloads the page and continues. Turning something on applies from the next attempt. Without the camera, everything that needs it is off too.</p>{% endif %}{% endfor %}
 <button class="btn btn-primary">Save</button> <a class="btn btn-secondary" href="{% url 'exams:detail' exam_id=exam.pk %}">Cancel</a></form></div>
 {% endblock %}

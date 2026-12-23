@@ -137,6 +137,7 @@ SERVER_KINDS = {
     'late_answers': Kind('Answers arrived after time was up and were not counted', MEDIUM, None),
     'submitted': Kind('Submitted', INFO, None),
     'auto_submitted': Kind('Time was up; submitted automatically', INFO, None),
+    'monitoring_reduced': Kind('Instructor turned off monitoring', INFO, None),
     'reopened': Kind('Reopened by the instructor', INFO, None),
     'snapshot_problem': Kind('Snapshot needs a look', MEDIUM, 'check_snapshots'),
     'face_mismatch': Kind('Snapshot does not look like the reference photo', MEDIUM,

@@ -181,7 +181,12 @@ async function setup() {
   if (deadline !== null) $('setup-note').textContent = 'Your time is already running. Finish these steps to continue.';
   if (on.camera) {
     camera = new Camera($('self'));
-    await step('Camera, without sound.', 'Turn on the camera', async () => { await startCamera(); captureList(); }).done;
+    await step('Camera, without sound.', 'Turn on the camera', async () => {
+      try { await startCamera(); } catch (error) {
+        throw new Error(readable(error) + ' If it still does not work, tell your instructor now. They can let you continue without it; then reload this page.');
+      }
+      captureList();
+    }).done;
   }
   if (on.id_snapshots) {
     await step('Photo. Face the camera in good light. If your instructor asked for an ID, hold it next to your face.',

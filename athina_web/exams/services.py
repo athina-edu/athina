@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from . import faces, vault
 from .models import (GRACE, AccessLog, Attempt, Consent, Event, Exam, Hold, Media, ReferencePhoto)
-from .switches import SWITCHES, severity_of
+from .switches import SWITCHES, resolve, severity_of
 
 log = logging.getLogger('athina_web.exams')
 
@@ -74,6 +74,28 @@ def open_attempt(exam, student, preview_by=None):
     if attempt and finish_if_due(attempt):
         return None
     return attempt
+
+
+def switches_in_force(exam, student, attempt):
+    """An attempt under way keeps the conditions the student agreed to."""
+    return attempt.switches if attempt and attempt.started_at else exam.switches_for(student)
+
+
+def relax_running(exam, student):
+    """Apply a student's arrangements to their attempt under way, for example when
+    the camera broke. Only turns things off: nothing new starts mid-exam."""
+    attempt = open_attempt(exam, student)
+    if attempt is None or not attempt.started_at:
+        return []
+    now = exam.switches_for(student)
+    kept = resolve({name: on and now.get(name) for name, on in attempt.switches.items()})
+    dropped = [name for name, on in attempt.switches.items() if on and not kept.get(name)]
+    if dropped:
+        attempt.switches = kept
+        attempt.save(update_fields=['switches'])
+        record(attempt, 'monitoring_reduced',
+               {'reason': ', '.join(SWITCHES[n].label for n in dropped if n in SWITCHES)})
+    return dropped
 
 
 def check_may_start(exam, student):

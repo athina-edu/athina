@@ -273,6 +273,29 @@ class ReviewTests(StaffCase):
         self.assertEqual((part.status_code, part.content), (206, WEBM[:4]))
         self.assertEqual(self.client.get(address).content, WEBM)
 
+    def test_broken_camera_during_an_attempt(self):
+        self.switch(camera=True, gaze=True, log_focus=True)
+        self.start()
+        self.switch(log_mouse=True)  # a later change of the exam must not reach this attempt
+        self.as_(self.faculty)
+        page = self.client.post(self.staff('students/%d/' % self.alice.pk),
+                                {'extra_minutes': 5, 'extra_attempts': 0, 'set_camera': 'off',
+                                 'set_block_paste': 'on'}, follow=True)
+        self.assertContains(page, 'ask them to reload')
+        self.attempt.refresh_from_db()
+        on = {n for n, v in self.attempt.switches.items() if v}
+        self.assertEqual(on, {'log_focus'})
+        self.assertIn('Camera', Event.objects.get(kind='monitoring_reduced').detail['reason'])
+        # The student reloads, is told the new conditions, and goes on in the same attempt.
+        self.enter()
+        self.assertNotContains(self.client.get(self.url()), 'Your camera is on')
+        self.agree()
+        reply = self.call('prepare')
+        self.assertFalse(reply['switches']['camera'])
+        self.page = reply['page']
+        self.call('begin')
+        self.assertEqual(Attempt.objects.count(), 1)
+
     def test_override_page(self):
         self.as_(self.faculty)
         address = self.staff('students/%d/' % self.alice.pk)

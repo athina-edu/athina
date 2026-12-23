@@ -330,6 +330,9 @@ def override(request, exam, student_id):
                     saved.switches)):
             saved.delete()
         messages.success(request, 'Saved. Extra time counts at once, also for an attempt under way.')
+        if services.relax_running(exam, student):
+            messages.info(request, 'Monitoring you turned off no longer applies to the attempt under '
+                                   'way. If the student is stuck, ask them to reload the page.')
         return redirect('exams:detail', exam_id=exam.pk)
     return _page(request, 'override.html', exam, form=form, student=student)
 
