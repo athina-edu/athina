@@ -9,6 +9,7 @@
 <script type="module" src="{% exam_asset 'exam.js' %}"></script>
 </head>
 <body>
+<div id="mark" hidden aria-hidden="true"></div>
 <header id="bar" hidden>
   <strong>{{ exam.name }}</strong>
   <span id="saved" role="status"></span>
@@ -21,6 +22,7 @@
 <section id="lobby">
   <h1>{{ exam.name }}</h1>
   <p>{{ exam.course.name }}{% if visitor.preview %} · <strong>Preview: nothing here counts</strong>{% else %} · signed in as {{ visitor.student.email }}{% endif %}</p>
+  {% if not visitor.preview %}{% include 'exams/real.html' %}{% endif %}
   {% if exam.instructions %}<p class="pre">{{ exam.instructions }}</p>{% endif %}
   <ul>
     <li>Time limit: {{ minutes }} minutes. The clock keeps running if you close the page or lose the connection.</li>
@@ -47,6 +49,7 @@
 
 <section id="paper" hidden>
   <h1 class="sr">Questions</h1>
+  {% if visitor.preview %}<p class="real">Preview: nothing here counts.</p>{% else %}{% include 'exams/real.html' %}{% endif %}
   <div id="fullscreen-note" class="note" hidden>You left full screen. This was logged. <button type="button" id="refull">Return to full screen</button></div>
   <div id="media-note" class="note" hidden><span></span> <button type="button" id="refix">Turn it back on</button></div>
   <form id="questions"></form>

@@ -1,6 +1,8 @@
 // Camera and screen: short clips around flagged moments, still pictures, and
 // checks that the camera is really working. Everything else is dropped here.
 
+const { MarkFinder, markOrder } = await import(`./mark-logic.js${new URL(import.meta.url).search}`);
+
 const SEGMENT = 10000;
 const VIRTUAL = /\b(obs|virtual|manycam|snap camera|xsplit|droidcam|splitcam|mmhmm|v4l2loopback|dummy)\b/i;
 
@@ -147,6 +149,35 @@ export class Screen {
     this.live = true;
     track.addEventListener('ended', () => { this.live = false; onStop(); });
     return surface || 'unknown';
+  }
+
+  // Firefox does not say what is shared. A picture shaped unlike the screen is a single window.
+  get partial() {
+    const across = this.video.videoWidth / (screen.width * devicePixelRatio), down = this.video.videoHeight / (screen.height * devicePixelRatio);
+    return Math.min(across, down) < 0.985 && Math.abs(across / down - 1) > 0.015;
+  }
+
+  // Is this page on the shared screen? The mark changes colour in a random order,
+  // and some spot of the shared picture must do the same. Slower the second time,
+  // for slow computers. null: cannot tell, because clear() stopped being true.
+  async shows(mark, clear = () => true) {
+    for (const pace of [450, 900]) {
+      const finder = new MarkFinder(), scale = Math.min(1, 1280 / this.video.videoWidth);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(this.video.videoWidth * scale); canvas.height = Math.round(this.video.videoHeight * scale);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      try {
+        for (const light of markOrder()) {
+          mark.classList.toggle('light', light);
+          await new Promise((resolve) => setTimeout(resolve, pace));
+          if (!this.live || !clear()) return null;
+          context.drawImage(this.video, 0, 0, canvas.width, canvas.height);
+          finder.add(light, context.getImageData(0, 0, canvas.width, canvas.height).data);
+        }
+      } finally { mark.classList.remove('light'); }
+      if (finder.found) return true;
+    }
+    return false;
   }
 
   snapshot() { return picture(this.video, 1600); }

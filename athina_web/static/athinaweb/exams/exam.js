@@ -47,7 +47,7 @@ function fatal(error) {
 
 const pending = new Map(), ongoing = new Map();
 let clipCount = 0;
-const CLIP = new Set(['focus_lost', 'side_panel', 'scripted_input', 'answer_not_by_hand', 'paste_blocked', 'camera_frozen', 'face_missing',
+const CLIP = new Set(['focus_lost', 'side_panel', 'screen_elsewhere', 'scripted_input', 'answer_not_by_hand', 'paste_blocked', 'camera_frozen', 'face_missing',
   'multiple_faces', 'phone_visible', 'looking_away', 'repeated_glances', 'liveness_failed', 'mouse_left', 'fullscreen_exit']);
 const lastClip = {};
 
@@ -198,9 +198,11 @@ async function setup() {
   }
   if (on.screen_share) {
     screenShare = new Screen();
-    await step('Screen. Choose “Entire screen”.', 'Share the screen', async () => {
+    let tries = 0;
+    await step('Screen. Choose “Entire screen”, the one this page is on. The page then takes a few seconds to find itself there.', 'Share the screen', async () => {
       if (!Screen.supported) throw new Error('This browser cannot share the screen. Use Chrome, Edge or Firefox on a computer.');
-      await startScreen(); captureList();
+      const seen = await startScreen(++tries >= 3); captureList();
+      if (!seen) return 'This page was not found on the shared screen. You can continue; your instructor will see this.';
     }).done;
   }
   if (on.gaze || on.liveness || on.phone) {
@@ -249,12 +251,38 @@ async function startCamera() {
   clips.push(new Clips(camera.stream, 'camera_clip', 400000, upload));
 }
 async function startCameraAgain() { await startCamera(); }
-async function startScreen() {
+async function startScreen(giveUp = false) {
   const surface = await screenShare.start({ onStop: () => {
     if (!over) { flag('screen_stopped')(); captureList(); mediaNote('Screen sharing stopped.', startScreen); } } });
-  if (surface === 'unknown') flag('screen_unverified')();
+  $('mark').hidden = false;
+  const seen = await screenShare.shows($('mark')) !== false;
+  if (over) { screenShare.stop(); return seen; }
+  if (!seen && !giveUp) {
+    screenShare.stop();
+    throw new Error('The screen you shared does not show this page. Share the entire screen that this page is on, and keep this page in front.');
+  }
+  if (!seen) flag('screen_elsewhere')();
+  if (surface === 'unknown') flag(screenShare.partial ? 'screen_partial' : 'screen_unverified')();
   clips = clips.filter((c) => c.kind !== 'screen_clip');
   clips.push(new Clips(screenShare.stream, 'screen_clip', 700000, upload));
+  return seen;
+}
+
+// Now and then, is the exam still on the shared screen? Not while the student is
+// elsewhere (logged as leaving the page) or something of ours covers the mark.
+async function watchScreen() {
+  const clear = () => !over && !document.hidden && document.hasFocus() && !$('prompt').open && $('dot').hidden;
+  let end = null, pause = 4000;
+  for (;;) {
+    await wait(pause);
+    if (over) return;
+    if (!screenShare.live) { end?.(); end = null; continue; }
+    if (!clear()) { pause = 4000; continue; }
+    const began = performance.now(), seen = await screenShare.shows($('mark'), clear);
+    if (seen === false && !over) end ??= flag('screen_elsewhere', {}, began);
+    if (seen) { end?.(); end = null; }
+    pause = seen === null ? 4000 : seen ? 30000 + 30000 * Math.random() : 10000;
+  }
 }
 
 let repair;
@@ -399,6 +427,7 @@ $('begin').addEventListener('click', async () => {
   setInterval(flush, config.ping * 1000);
   setInterval(() => { if (dirty.size) save(); }, 3000);
   plan();
+  if (on.screen_share) watchScreen();
   if (dirty.size) save();
 });
 $('refull').addEventListener('click', enterFullscreen);

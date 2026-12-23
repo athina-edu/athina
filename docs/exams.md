@@ -25,7 +25,7 @@ optional picture. Pools give every student a random few. Correcting an answer ke
 | Block copy and paste | Attempts to copy, paste, print or open developer tools |
 | Mouse movement | Path for replay, long absences, answers not clicked by a hand (below), clicks made by scripts |
 | Camera | Stopped, covered, frozen picture, software cameras |
-| Screen share | Stopped. Whole screen is required where the browser says what is shared |
+| Screen share | Stopped, a single window, or a screen that does not show the exam (below) |
 | ID snapshots | Shown next to the reference photo for a person to compare |
 | Check snapshots * | Dark picture, no face, several faces |
 | Eye and head movement * | Looking away 2 s or longer (also down, at a lap or desk), 4 glances the same way in 2 minutes, no face, several faces |
@@ -46,6 +46,16 @@ page checks for a jump, a perfectly even straight line, or no click or key press
 the last five answers must be odd before anything is flagged. Touch, pen and keyboard answers are not judged by
 movement. Remote desktops, voice control, eye-controlled pointers and some screen readers also jump: use
 **Adjust** to set Mouse movement to Off for a student who needs them. Limits: `static/athinaweb/exams/pointer-logic.js`.
+Keyboard and touch answers are only counted, as a low flag: some students need the keyboard, but so may an AI.
+
+**Is the right screen shared?** A small square in the top left corner changes colour in a random order for about
+4 seconds, and the shared picture must show the same. This is checked at the start (two retries, then the student may continue
+and it is flagged) and about once a minute while the student is on the page. It works in Firefox too, which
+does not say what is shared. It does not reveal a second screen that is not shared.
+
+**Real or practice.** Students see that the attempt is real and that AI tools are not allowed unless your
+instructions allow them, before starting and above the questions. Some AI tools stop when they read this. Previews say
+that nothing counts.
 
 **What is saved.** Camera and screen are recorded in 10-second pieces in the browser and thrown away,
 except the pieces around a flag: at most one per kind of flag every 45 s and 40 flags per attempt.

@@ -37,7 +37,7 @@ function ruled(path) {
 }
 
 export class HandRule {
-  constructor() { Object.assign(this, { path: [], outside: false, press: null, keyed: -1e9, recent: [], count: 0 }); }
+  constructor() { Object.assign(this, { path: [], outside: false, press: null, keyed: -1e9, recent: [], count: 0, unjudged: 0 }); }
 
   move(t, x, y) {
     const last = this.path.at(-1);
@@ -52,7 +52,7 @@ export class HandRule {
   // item: what was pressed. view: { width, height } of the page.
   down(t, x, y, item, mouse, view) {
     const press = { t, x, y };
-    this.press = { item, odd: !mouse ? null : jumped(this.path, press, this.outside, view) ? 'pointer jumped to the answer'
+    this.press = { item, mouse, odd: !mouse ? null : jumped(this.path, press, this.outside, view) ? 'pointer jumped to the answer'
       : ruled(this.path) ? 'pointer moved in a perfectly even line' : null };
     this.path = [press]; this.outside = false;
   }
@@ -60,8 +60,9 @@ export class HandRule {
   // An answer changed. Returns null, or what to flag.
   answer(t, item) {
     let odd = null;
-    if (this.press && this.press.item === item) odd = this.press.odd;
-    else if (t - this.keyed > HAND.key) odd = 'no click or key press on the answer';
+    if (this.press && this.press.item === item) { odd = this.press.odd; if (!this.press.mouse) this.unjudged++; }
+    else if (t - this.keyed <= HAND.key) this.unjudged++;
+    else odd = 'no click or key press on the answer';
     this.press = null;
     this.recent = [...this.recent, odd].slice(-HAND.of);
     if (!odd) return null;

@@ -29,7 +29,8 @@ SWITCHES = OrderedDict([
         'Copy, paste, printing and the right-click menu are blocked, and attempts are logged.')),
     ('log_mouse', Switch(
         'Mouse movement', 'Record the pointer path. Flag it leaving the page, and answers clicked '
-        'without the movement a hand makes, as AI tools do.', False, (), None,
+        'without the movement a hand makes, as AI tools do. Not caught: AI that answers with the '
+        'keyboard only, or that imitates a hand. Keyboard and touch answers are counted for you.', False, (), None,
         'Your mouse or touch movement on the exam page is recorded, and answers that seem to be '
         'clicked by software are logged.')),
     ('camera', Switch(
@@ -38,9 +39,11 @@ SWITCHES = OrderedDict([
         'Your camera is on during the exam, without sound. Video stays on your computer except '
         'for short clips around flagged moments, which are sent to your instructor.')),
     ('screen_share', Switch(
-        'Screen share', 'Require sharing the whole screen. Keep short clips around flagged '
+        'Screen share', 'Require sharing the whole screen, and check that the exam is on it. A second screen is '
+        'not seen. Keep short clips around flagged '
         'moments and occasional pictures.', False, (), CHECK_VIDEO,
-        'You share your whole screen. Short clips around flagged moments and occasional '
+        'You share your whole screen. A small square in the corner of the page changes colour '
+        'so that the page can check it is on the shared screen. Short clips around flagged moments and occasional '
         'pictures of it are kept. Close anything private first.')),
     ('id_snapshots', Switch(
         'ID snapshots', 'Take a photo at the start and at random times, for a person to compare '
@@ -114,12 +117,17 @@ CLIENT_KINDS = {
     'mouse_left': Kind('Pointer left the page', LOW, 'log_mouse'),
     'answer_not_by_hand': Kind('Answers clicked without the movement a hand makes', HIGH,
                                'log_mouse'),
+    'answers_unjudged': Kind('Answers given with the keyboard or by touch, so hand movement could '
+                             'not be checked', LOW, 'log_mouse'),
     'scripted_input': Kind('Input was made by software, not by a person', HIGH, None),
     'camera_stopped': Kind('Camera stopped', HIGH, 'camera'),
     'camera_covered': Kind('Camera is dark or covered', MEDIUM, 'camera'),
     'camera_frozen': Kind('Camera picture is not changing', HIGH, 'camera'),
     'virtual_camera': Kind('Camera looks like a software camera', MEDIUM, 'camera'),
     'screen_stopped': Kind('Screen sharing stopped', HIGH, 'screen_share'),
+    'screen_elsewhere': Kind('The shared screen does not show the exam page', HIGH, 'screen_share'),
+    'screen_partial': Kind('The shared picture is not a whole screen; perhaps one window', MEDIUM,
+                           'screen_share'),
     'screen_unverified': Kind('Browser did not say whether the whole screen is shared', INFO,
                               'screen_share'),
     'face_missing': Kind('No face visible', MEDIUM, 'gaze'),

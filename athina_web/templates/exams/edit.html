@@ -14,7 +14,8 @@
 <div class="col-lg-6">
 <h5>Monitoring</h5>
 <p class="small text-muted">All optional. Students see what is on and agree before starting. None of this can prevent cheating:
-it leaves evidence for a person to review, and it cannot see phones or a second computer. You can change each one for a single student.</p>
+it leaves evidence for a person to review. It cannot see a second computer or a phone out of the camera's view, and it can miss an AI that
+imitates a person or answers with the keyboard only. You can change each one for a single student.</p>
 {% for field in form.switch_fields %}
 <div class="form-check mb-2">{{ field }} <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
 <small class="form-text text-muted mt-0">{{ field.help_text }}{% if field.field.advice %} ({{ field.field.advice }}){% endif %}</small></div>

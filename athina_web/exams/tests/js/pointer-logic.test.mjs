@@ -72,6 +72,7 @@ test('touch, keyboard, scrolling under a still mouse, and coming back in are fin
   for (let i = 0; i < 5; i++) assert.equal(click(rule, t += 1000, [401, 401], 's' + i), null);
   for (let i = 0; i < 5; i++) { rule.left(); t = reach(rule, t + 1000, [0, 300], [500, 400]); assert.equal(click(rule, t, [500, 400], 'b' + i), null); }
   assert.equal(rule.count, 0);
+  assert.equal(rule.unjudged, 10); // five by touch, five by keyboard
 });
 
 test('an answer nobody clicked is flagged, one oddity is not', () => {

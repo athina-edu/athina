@@ -73,7 +73,7 @@ export class PageWatch {
   additions() {
     const report = (nodes) => {
       for (const node of nodes) {
-        if (node.nodeType === 1 && !(node.id && ['bar', 'live', 'capture', 'prompt', 'dot'].includes(node.id))
+        if (node.nodeType === 1 && !(node.id && ['bar', 'live', 'capture', 'prompt', 'dot', 'mark'].includes(node.id))
             && !['MAIN', 'HEAD', 'BODY', 'SCRIPT', 'STYLE', 'LINK'].includes(node.tagName)) {
           this.once('page_modified', 0, { reason: '<' + node.tagName.toLowerCase() + '>' });
         }
@@ -144,6 +144,7 @@ export class PageWatch {
   // Did a hand bring the pointer to each answer?
   hand() {
     const rule = new HandRule(), item = (e) => e.target.closest?.('#questions label');
+    this.rule = rule;
     let told = 0, last = -1e9, found = null;
     this.tell = () => {
       if (!found || found.count === told) return;
@@ -173,6 +174,7 @@ export class PageWatch {
 
   stop() {
     this.tell?.();
+    if (this.rule?.unjudged >= 3) this.once('answers_unjudged', 0, { count: this.rule.unjudged });
     Object.keys(this.open).forEach((kind) => this.end(kind));
     this.stopper.abort(); this.observer?.disconnect();
   }
