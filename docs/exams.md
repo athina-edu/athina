@@ -1,7 +1,7 @@
 # Quizzes and exams
 
 Timed quizzes and exams that students take in the browser, with optional monitoring. Course page →
-**New Quiz or Exam**. Everything about monitoring is a checkbox, and can be changed for one student.
+**New Quiz or Exam**. Quiz and exam differ only in name. Everything about monitoring is a checkbox, and can be changed for one student.
 
 Monitoring cannot prevent cheating. It leaves evidence for a person to review. It never changes a grade.
 

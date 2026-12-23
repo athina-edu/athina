@@ -37,6 +37,7 @@ class ExamForm(_Styled, forms.ModelForm):
                   'alternative', 'final_grades_on', 'retention_months', 'media_days')
         widgets = {'instructions': forms.Textarea(attrs={'rows': 3}),
                    'alternative': forms.Textarea(attrs={'rows': 2})}
+        help_texts = {'kind': 'Only the name students see. Both work the same way.'}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
