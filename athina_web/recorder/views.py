@@ -25,9 +25,9 @@ from .services import (analyse_student, delete_logs, grading_user_ids, load_sess
                        sessions_for, starter_texts)
 from .signin import gitlab_for, gitlab_host
 from .templatetags.recorder_tags import ms_datetime
+from .work import EXTENSION_FILE
 
 log = logging.getLogger('athina_web.recorder')
-EXTENSION_FILE = 'athinaweb/athina-recorder.vsix'
 
 
 def _can_view(user, assignment):
@@ -129,7 +129,9 @@ def settings_page(request, assignment_id):
             if client_id and (secret or app is not None):
                 GitLabApp.objects.update_or_create(owner_id=owner_id, defaults={
                     'client_id': client_id,
-                    'client_secret': secret or app.client_secret})
+                    'client_secret': secret or app.client_secret,
+                    'git_access': app_form.cleaned_data['git_access'],
+                    'origin': saved.origin})
             if not gate.sync(saved):
                 messages.warning(request, 'The grading database did not answer. The grading rule takes '
                                           'effect once it does.')
@@ -144,7 +146,8 @@ def settings_page(request, assignment_id):
             return redirect('recorder:settings', assignment_id=assignment.pk)
     else:
         form = RecorderSettingsForm(instance=config, initial=initial)
-        app_form = GitLabAppForm(initial={'client_id': app.client_id if app else ''})
+        app_form = GitLabAppForm(initial={'client_id': app.client_id if app else '',
+                                          'git_access': bool(app and app.git_access)})
     return render(request, 'recorder/settings.html', {
         'assignment': assignment, 'config': config, 'form': form, 'app_form': app_form,
         'sign_in_ready': gitlab_for(assignment.course)[1] is not None,
@@ -158,7 +161,8 @@ def setup(request, public_id):
     config = get_object_or_404(RecorderSettings.objects.select_related('assignment'),
                                public_id=public_id)
     if not config.accepting:
-        raise Http404
+        return render(request, 'recorder/closed.html',
+                      {'config': config, 'nonce': request.csp_nonce}, status=404)
     return render(request, 'recorder/setup.html', {
         'config': config, 'extension': EXTENSION_FILE,
         'nonce': request.csp_nonce})

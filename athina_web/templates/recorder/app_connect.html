@@ -1,0 +1,18 @@
+{% extends 'recorder/standalone.html' %}
+{% block title %}Sign in to Athina in VS Code{% endblock %}
+{% block body %}
+<h1>Sign in to Athina in VS Code</h1>
+<p>VS Code will then show your own courses, assignments, grades and feedback.</p>
+{% if git_access %}<p>GitLab will also ask whether Athina may <strong>read and write your repositories</strong>. That is how
+the extension gets your assignments and sends in your work. GitLab cannot limit this to your course, but
+the extension only uses the repositories it lists, and only when you press a button. The permission is
+kept on your computer. Athina does not keep it.</p>{% endif %}
+<p>Signing in does not start any recording.</p>
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="c" value="{{ challenge }}">
+  {% if servers|length > 1 %}<p>Which GitLab does your course use?</p>{% endif %}
+  {% for name in servers %}<p><button class="button" name="h" value="{{ name }}">Sign in with {{ name }}</button></p>{% endfor %}
+</form>
+{% include 'recorder/_vpn.html' with git=1 %}
+{% endblock %}

@@ -30,7 +30,7 @@
         <ol class="hint">
             <li>In GitLab, open Edit profile → Access → Applications → Add new application.</li>
             <li>Paste this redirect URI: <code id="callback">{{ gitlab_app_callback }}</code> <button type="button" class="btn-text" data-copy="#callback">Copy</button></li>
-            <li>Keep Confidential ticked and choose only the <code>read_user</code> scope.</li>
+            <li>Keep Confidential ticked and choose the <code>read_user</code> scope. To let students clone and push from VS Code, choose <code>write_repository</code> too.</li>
             <li>Copy the two values GitLab shows into these fields.</li>
         </ol>
         <div class="field"><label for="gitlab_app_id">Application ID</label>
@@ -38,6 +38,8 @@
         <div class="field"><label for="gitlab_app_secret">Secret</label>
             {% if gitlab_app %}<p class="hint" id="gitlab_app_secret_hint">A secret is saved. Leave this empty to keep it.</p>{% endif %}
             <input type="password" class="form-control" id="gitlab_app_secret" name="gitlab_app_secret" maxlength="255" autocomplete="new-password"{% if gitlab_app %} aria-describedby="gitlab_app_secret_hint"{% endif %}></div>
+        <div class="field field-check"><input type="checkbox" id="gitlab_app_git" name="gitlab_app_git"{% if gitlab_app.git_access %} checked{% endif %} aria-describedby="gitlab_app_git_hint">
+            <div><label for="gitlab_app_git">Students can clone and push from VS Code</label><p class="hint" id="gitlab_app_git_hint">Tick this only after ticking <code>write_repository</code> for the application in GitLab. Otherwise GitLab refuses the sign-in from the Athina extension. Students get the extension at <a href="{{ vscode_page }}">{{ vscode_page }}</a></p></div></div>
         {% endif %}
     </div>
 </section>

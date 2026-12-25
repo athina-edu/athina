@@ -13,9 +13,31 @@ recording (see below).
 | `vscode-recorder/` | The extension (plain JavaScript, no dependencies, no build step) |
 | `athina_web/recorder/api.py`, `protocol.py` | Upload endpoints and strict event validation |
 | `athina_web/recorder/signin.py` | GitLab sign-in, matched against the course roster |
+| `athina_web/recorder/appsignin.py`, `app_api.py`, `work.py` | The side bar's sign-in, repositories, status and feedback |
 | `athina_web/recorder/analysis.py` | Flags. **All thresholds are at the top of this file** |
 | `athina_web/recorder/services.py` | Storage, retention, comparison with submitted files |
 | `athina_web/recorder/views.py` | Panel, student page, export, holds, settings |
+
+## The side bar: assignments, sending work, feedback
+
+The same extension has an Athina side bar. It works for every assignment with a GitLab repository,
+whether or not the recorder is on. Students get it at `/recorder/connect/`.
+
+**Set up, once per instructor:** in GitLab, tick `write_repository` for the sign-in application, next to
+`read_user`. Then tick **Students can clone and push from VS Code** in Athina (profile, or any recorder
+settings page) and save. In the other order GitLab refuses the sign-in. Without this, the side bar still
+shows status and feedback, and Git asks students for their own credentials.
+
+- One sign-in covers all courses whose instructor uses that GitLab server.
+- GitLab's keys for cloning and pushing go to VS Code's secret storage. Athina passes them on, encrypted
+  for the few minutes in between, and renews them on request because that takes the application's secret.
+  GitLab cannot limit `write_repository` to a course; the sign-in page says so.
+- Feedback is read from the repository's GitLab issues with the instructor's token, so students need the
+  VPN only to sign in, clone and push. Internal comments are left out, and confidential issues too unless
+  the student is at least a Reporter. Grades that exist only in Athina's database are not shown.
+- VS Code asks every 4 seconds while work is being tested, every 15 while the side bar is in view, and
+  otherwise every 1 to 5 minutes. Answers from GitLab are reused for 6 seconds.
+- **Disconnect** on a student's Coding process page also ends their side bar access.
 
 ## Requiring a recording for a grade
 
@@ -87,6 +109,8 @@ ATHINA_USE_SQLITE_FOR_TESTS=1 python manage.py test athina_web.recorder
 cd vscode-recorder && npm test
 npm run package     # rebuilds the .vsix that students download; do this after every change
 ```
+
+`vscode-recorder/test/e2e-sidebar.js` does the same for the side bar; the comment at its top says what it needs.
 
 `vscode-recorder/test/e2e.js` drives a real VS Code (`code --extensionDevelopmentPath=...
 --extensionTestsPath=...`) against a running Athina whose GitLab calls are stubbed. It expects a folder

@@ -20,8 +20,8 @@ REPO = 'https://gitlab.example.edu/g/alice.git'
 class GradingDb:
     """The two grading tables this needs, in SQLite."""
 
-    def __init__(self):
-        self.db = sqlite3.connect(':memory:')
+    def __init__(self, **options):
+        self.db = sqlite3.connect(':memory:', **options)
         self.db.executescript(
             'create table assignmentdata(course_id int, assignment_id int, variable text, variable_value text,'
             ' primary key(variable, course_id, assignment_id));'
@@ -157,6 +157,8 @@ class GateTests(RecorderCase):
         self.faculty.profile.notification_api_key = 'key'
         self.faculty.profile.save()
 
+        GitLabApp.objects.update(origin='https://athina.example.edu')
+
         def email():
             assignment = Assignment.objects.get(pk=self.assignment.pk)
             with mock.patch('athina_web.accounts.resend_email.send_email_safe', return_value='id') as send:
@@ -168,6 +170,7 @@ class GateTests(RecorderCase):
         for part in ('text', 'html'):
             self.assertIn('you will not receive a grade', sent[part])
             self.assertIn(self.config.setup_url, sent[part])
+            self.assertIn('https://athina.example.edu/recorder/connect/', sent[part])
         RecorderSettings.objects.update(required=False)
-        self.assertNotIn('recorder', email()['text'])
+        self.assertNotIn('coding recorder', email()['text'])
         self.assertNotContains(self.client.get('/recorder/setup/%s/' % self.config.public_id), notice)

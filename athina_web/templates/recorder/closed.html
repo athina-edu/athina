@@ -1,0 +1,11 @@
+{% extends 'recorder/standalone.html' %}
+{% block body %}
+<h1>Recording is not open for {{ config.assignment.name }}</h1>
+{% if config.enabled %}
+<p>Recording for this assignment ended on {{ config.final_grades_on|date:"j F Y" }}.</p>
+{% else %}
+<p>Your instructor has turned recording off for this assignment.</p>
+{% endif %}
+<p>You do not need to set anything up. If you were told to use the recorder, send this page's address to
+your instructor and ask them to check the assignment's recorder settings.</p>
+{% endblock %}

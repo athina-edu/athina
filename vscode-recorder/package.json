@@ -1,29 +1,199 @@
 {
   "name": "athina-recorder",
-  "displayName": "Athina Recorder",
-  "description": "Records how your code is written in one assignment folder, and sends it to your course's Athina server.",
-  "version": "0.1.0",
+  "displayName": "Athina",
+  "description": "Your Athina assignments in VS Code: get them, send in your work, read feedback as it arrives, and record how your code is written when an assignment asks for it.",
+  "version": "0.2.0",
   "publisher": "athina-edu",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/athina-edu/athina.git" },
-  "engines": { "vscode": "^1.97.0" },
-  "categories": ["Education"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/athina-edu/athina.git"
+  },
+  "engines": {
+    "vscode": "^1.97.0"
+  },
+  "categories": [
+    "Education"
+  ],
   "main": "./extension.js",
-  "extensionKind": ["workspace"],
-  "activationEvents": ["workspaceContains:.athina/recorder.json", "onUri"],
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onUri"
+  ],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": false, "description": "Recording only starts in a folder you trust." },
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Sending work and recording only start in a folder you trust."
+    },
     "virtualWorkspaces": false
   },
   "contributes": {
     "commands": [
-      { "command": "athina.connect", "title": "Connect to Athina", "category": "Athina" },
-      { "command": "athina.menu", "title": "Recorder menu", "category": "Athina" },
-      { "command": "athina.aiStatement", "title": "State how I used AI", "category": "Athina" }
-    ]
+      {
+        "command": "athina.connect",
+        "title": "Connect to Athina",
+        "category": "Athina"
+      },
+      {
+        "command": "athina.menu",
+        "title": "Recorder menu",
+        "category": "Athina"
+      },
+      {
+        "command": "athina.aiStatement",
+        "title": "State how I used AI",
+        "category": "Athina"
+      },
+      {
+        "command": "athina.signIn",
+        "title": "Sign in with GitLab",
+        "category": "Athina"
+      },
+      {
+        "command": "athina.signOut",
+        "title": "Sign out",
+        "category": "Athina"
+      },
+      {
+        "command": "athina.refresh",
+        "title": "Refresh",
+        "category": "Athina",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "athina.getWork",
+        "title": "Get or open this assignment",
+        "category": "Athina",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "athina.showFeedback",
+        "title": "Show feedback",
+        "category": "Athina",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "athina.openGitLab",
+        "title": "See it on GitLab",
+        "category": "Athina",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "athina.send",
+        "title": "Commit and push",
+        "category": "Athina",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "athina.pull",
+        "title": "Get the latest version",
+        "category": "Athina",
+        "icon": "$(cloud-download)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "athina",
+          "title": "Athina",
+          "icon": "media/athina.svg"
+        }
+      ]
+    },
+    "views": {
+      "athina": [
+        {
+          "id": "athina.current",
+          "name": "This assignment",
+          "type": "webview",
+          "when": "athina.signedIn && athina.here",
+          "icon": "media/athina.svg",
+          "size": 3
+        },
+        {
+          "id": "athina.work",
+          "name": "My assignments",
+          "icon": "media/athina.svg",
+          "size": 1
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "athina.work",
+        "when": "!athina.signedIn",
+        "contents": "Get your assignments, send in your work and read your feedback here.\n[Sign in with GitLab](command:athina.signIn)\nIf GitLab does not open, connect to your university's VPN first. You also need it to get and send work."
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "athina.refresh",
+          "when": "view == athina.work && athina.signedIn",
+          "group": "navigation"
+        },
+        {
+          "command": "athina.signOut",
+          "when": "view == athina.work && athina.signedIn",
+          "group": "z"
+        },
+        {
+          "command": "athina.pull",
+          "when": "view == athina.current",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "athina.getWork",
+          "when": "view == athina.work && viewItem =~ /^(remote|cloned)$/",
+          "group": "inline@1"
+        },
+        {
+          "command": "athina.openGitLab",
+          "when": "view == athina.work && viewItem =~ /^(remote|cloned|here)$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "athina.getWork",
+          "when": "view == athina.work && viewItem =~ /^(remote|cloned)$/",
+          "group": "1"
+        },
+        {
+          "command": "athina.showFeedback",
+          "when": "view == athina.work && viewItem =~ /^(remote|cloned|here)$/",
+          "group": "1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "athina.getWork",
+          "when": "false"
+        },
+        {
+          "command": "athina.send",
+          "when": "athina.here"
+        },
+        {
+          "command": "athina.pull",
+          "when": "athina.here"
+        },
+        {
+          "command": "athina.showFeedback",
+          "when": "athina.here"
+        },
+        {
+          "command": "athina.openGitLab",
+          "when": "athina.here"
+        }
+      ]
+    }
   },
   "scripts": {
-    "test": "node --test test/core.test.js",
+    "test": "node --test test/core.test.js test/feedback.test.js",
     "package": "npx --yes @vscode/vsce package --out ../athina_web/static/athinaweb/athina-recorder.vsix"
   }
 }

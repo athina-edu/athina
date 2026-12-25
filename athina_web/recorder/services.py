@@ -15,7 +15,7 @@ from django.utils import timezone
 from athina_web.assignments.models import AssignmentRepo
 
 from . import analysis
-from .models import (AIStatement, AnalysisCache, ConnectCode, Hold, PurgeRun,
+from .models import (AIStatement, AnalysisCache, AppCode, AppKey, ConnectCode, Hold, PurgeRun,
                      PushReceipt, RecorderSettings, Session, UploadToken)
 
 log = logging.getLogger('athina_web.recorder')
@@ -193,7 +193,8 @@ def purge(today=None):
         for student in Student.objects.filter(pk__in=students):
             deleted += delete_logs(config.assignment, student)
     ConnectCode.objects.filter(expires_at__lt=timezone.now()).delete()
-    UploadToken.objects.filter(expires_at__lt=timezone.now()).delete()
+    for model in (UploadToken, AppCode, AppKey):
+        model.objects.filter(expires_at__lt=timezone.now()).delete()
     if deleted:
         log.info('Retention purge removed %d recordings', deleted)
     return deleted

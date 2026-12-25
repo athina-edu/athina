@@ -107,13 +107,28 @@ class PanelTests(PageCase):
         url = '/recorder/%d/settings/' % other.pk
         self.assertContains(self.client.get(url), self.config.final_grades_on.isoformat())
         reply = self.client.post(url, {'enabled': 'on', 'ai_policy': 'no_ai',
-                                       'final_grades_on': '2027-03-23', 'retention_months': 6,
+                                       'final_grades_on': '2099-03-23', 'retention_months': 6,
                                        'client_id': 'new', 'client_secret': ''})
         self.assertEqual(reply.status_code, 302)
         saved = other.recorder
-        self.assertEqual((saved.delete_on, saved.origin), (date(2027, 9, 23), 'http://testserver'))
+        self.assertEqual((saved.delete_on, saved.origin), (date(2099, 9, 23), 'http://testserver'))
         self.assertEqual(self.faculty.recorder_gitlab_app.client_secret, 'sec')
         self.assertNotContains(self.client.get(url), 'value="sec"')
+
+    def test_final_grades_date_in_the_past(self):
+        url = '/recorder/%d/settings/' % self.assignment.pk
+        data = {'enabled': 'on', 'ai_policy': 'no_ai', 'final_grades_on': '2026-03-01',
+                'retention_months': 6, 'client_id': 'cid', 'client_secret': ''}
+        self.assertContains(self.client.post(url, data), 'This date has passed')
+        del data['enabled']  # switching recording off must always be possible
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+
+    def test_setup_link_explains_when_recording_is_closed(self):
+        url = '/recorder/setup/%s/' % self.config.public_id
+        RecorderSettings.objects.update(final_grades_on=date(2026, 3, 1))
+        self.assertContains(self.client.get(url), 'ended on 1 March 2026', status_code=404)
+        RecorderSettings.objects.update(enabled=False)
+        self.assertContains(self.client.get(url), 'turned recording off', status_code=404)
 
     def test_settings_start_from_the_course_end_date(self):
         other = Assignment.objects.create(name='SQL 2', course=self.course, owner=self.faculty.pk)

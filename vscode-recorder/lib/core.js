@@ -46,7 +46,7 @@ function redact(text) {
     .replace(/(\bIDENTIFIED\s+(?:WITH\s+\S+\s+)?(?:BY|AS)\s+)('[^']*'|"[^"]*")/gi, '$1' + HIDDEN)
     .replace(/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:)[^\s@/]+@/gi, '$1' + HIDDEN + '@')
     .replace(/(\bBearer\s+)\S+/gi, '$1' + HIDDEN)
-    .replace(/\b(glpat-|gh[pousr]_|github_pat_|sk-|athrec_)[\w-]{8,}/g, '$1' + HIDDEN);
+    .replace(/\b(glpat-|gh[pousr]_|github_pat_|sk-|athrec_|athapp_)[\w-]{8,}/g, '$1' + HIDDEN);
 }
 
 /**

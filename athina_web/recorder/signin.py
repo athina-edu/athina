@@ -47,7 +47,7 @@ class SignInError(Exception):
 
 def gitlab_host(owner_id):
     profile = UserProfile.objects.filter(user_id=owner_id).first()
-    host = re.sub(r'^https?://', '', (profile.gitlab_url if profile else '') or '').strip('/ ')
+    host = re.sub(r'^https?://', '', (profile.gitlab_url if profile else '') or '').strip('/ ').lower()
     return host if re.fullmatch(r'[A-Za-z0-9.-]+(:\d+)?', host) else None
 
 
@@ -58,7 +58,7 @@ def gitlab_for(course):
     return (host, app) if app and host else (None, None)
 
 
-def save_gitlab_app(owner_id, client_id, secret):
+def save_gitlab_app(owner_id, client_id, secret, git_access=False, origin=''):
     """Store the sign-in application. An empty secret keeps the saved one.
     Returns what is wrong, or ''."""
     client_id, secret = client_id.strip(), secret.strip()
@@ -72,7 +72,8 @@ def save_gitlab_app(owner_id, client_id, secret):
     if not secret and (app is None or app.client_id != client_id):
         return 'A new Application ID needs its secret too.'
     GitLabApp.objects.update_or_create(owner_id=owner_id, defaults={
-        'client_id': client_id, 'client_secret': secret or app.client_secret})
+        'client_id': client_id, 'client_secret': secret or app.client_secret,
+        'git_access': git_access, 'origin': origin})
     return ''
 
 
@@ -85,6 +86,9 @@ def _problem(request, message, status=400):
 @require_http_methods(['GET', 'POST'])
 def connect(request):
     params = request.POST if request.method == 'POST' else request.GET
+    if 'a' not in params:
+        from .appsignin import start
+        return start(request, params)
     public_id, challenge = params.get('a', ''), params.get('c', '')
     if not re.fullmatch(r'[0-9a-fA-F-]{36}', public_id) or not _CHALLENGE.fullmatch(challenge):
         return _problem(request, 'Open this page with the "Connect to Athina" command in VS Code.')
@@ -102,14 +106,18 @@ def connect(request):
             'config': config, 'host': host, 'challenge': challenge,
             'nonce': request.csp_nonce, 'missing': request.method == 'POST'})
 
+    return go_to_gitlab(request, host, app, {'challenge': challenge, 'config': config.pk})
+
+
+def go_to_gitlab(request, host, app, pending, scope='read_user'):
+    """Remember what this sign-in is for and send the browser to GitLab."""
     verifier = secrets.token_urlsafe(48)
-    pending = {'state': secrets.token_urlsafe(32), 'verifier': verifier,
-               'challenge': challenge, 'config': config.pk,
+    pending = {**pending, 'state': secrets.token_urlsafe(32), 'verifier': verifier,
                'at': int(timezone.now().timestamp())}
     request.session[SESSION_KEY] = pending
     pkce = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=')
     return HttpResponseRedirect('https://%s/oauth/authorize?%s' % (host, urlencode({
-        'client_id': app.client_id, 'response_type': 'code', 'scope': 'read_user',
+        'client_id': app.client_id, 'response_type': 'code', 'scope': scope,
         'redirect_uri': _redirect_uri(request), 'state': pending['state'],
         'code_challenge': pkce.decode(), 'code_challenge_method': 'S256'})))
 
@@ -132,6 +140,9 @@ def connect_callback(request):
     if 'exam' in pending:
         from athina_web.exams.signin import complete
         return complete(request, pending)
+    if 'app' in pending:
+        from .appsignin import finish
+        return finish(request, pending)
     config = get_object_or_404(RecorderSettings.objects.select_related('assignment__course'),
                                pk=pending['config'])
     course = config.assignment.course
@@ -156,8 +167,9 @@ def connect_callback(request):
         'nonce': request.csp_nonce})
 
 
-def fetch_account(host, app, code, verifier, redirect_uri):
-    """Ask GitLab who signed in. The GitLab token is dropped straight away."""
+def fetch_account(host, app, code, verifier, redirect_uri, keep=None):
+    """Ask GitLab who signed in. The GitLab token is dropped straight away, unless
+    ``keep`` is a dict: then GitLab's answer goes in there and stays valid."""
     base = 'https://%s' % host
     try:
         # allow_redirects=False: the client secret goes to this host or nowhere.
@@ -165,20 +177,30 @@ def fetch_account(host, app, code, verifier, redirect_uri):
             'grant_type': 'authorization_code', 'client_id': app.client_id,
             'client_secret': app.client_secret, 'code': code,
             'redirect_uri': redirect_uri, 'code_verifier': verifier})
-        token = reply.json().get('access_token') if reply.status_code == 200 else None
+        granted = reply.json() if reply.status_code == 200 else {}
+        token = granted.get('access_token')
         if not token:
             log.warning('GitLab refused a recorder sign-in (HTTP %s)', reply.status_code)
             raise SignInError('GitLab refused the sign-in. Please start again.')
-        reply = requests.get(base + '/api/v4/user', timeout=10, allow_redirects=False,
-                             headers={'Authorization': 'Bearer %s' % token})
-        account = reply.json() if reply.status_code == 200 else {}
-        try:
-            requests.post(base + '/oauth/revoke', timeout=5, allow_redirects=False, data={
-                'client_id': app.client_id, 'client_secret': app.client_secret, 'token': token})
-        except requests.RequestException:
-            pass  # it expires by itself within two hours
+        account = who_is(host, token)
+        if keep is None:
+            try:
+                requests.post(base + '/oauth/revoke', timeout=5, allow_redirects=False, data={
+                    'client_id': app.client_id, 'client_secret': app.client_secret, 'token': token})
+            except requests.RequestException:
+                pass  # it expires by itself within two hours
+        else:
+            keep.update(granted)
     except (requests.RequestException, ValueError) as error:
         raise SignInError('Could not reach GitLab. Try again in a moment.') from error
+    return account
+
+
+def who_is(host, token):
+    """The GitLab account behind an access token."""
+    reply = requests.get('https://%s/api/v4/user' % host, timeout=10, allow_redirects=False,
+                         headers={'Authorization': 'Bearer %s' % token})
+    account = reply.json() if reply.status_code == 200 else {}
     if (type(account.get('id')) is not int or not isinstance(account.get('username'), str)
             or account.get('state', 'active') != 'active'):
         raise SignInError('GitLab did not return a usable account.')

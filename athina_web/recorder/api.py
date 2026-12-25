@@ -59,16 +59,17 @@ def _json(request):
     return body
 
 
-def _authenticated(view):
+def _keyed(model, related, view):
+    """Call ``view(request, key, body)`` for a request that carries a valid key."""
     @functools.wraps(view)
     def wrapped(request):
         header = request.headers.get('Authorization', '')
-        if not header.startswith('Bearer athrec_') or len(header) > 200:
+        if not header.startswith('Bearer ' + model.PREFIX) or len(header) > 200:
             return _error(401, 'not connected')
         now = timezone.now()
         with transaction.atomic():
-            token = (UploadToken.objects.select_for_update(of=('self',))
-                     .select_related('student')
+            token = (model.objects.select_for_update(of=('self',))
+                     .select_related(related)
                      .filter(token_hash=digest(header[7:]), revoked=False,
                              expires_at__gt=now).first())
             if token is None:
@@ -82,10 +83,15 @@ def _authenticated(view):
             response['Retry-After'] = '60'
             return response
         try:
-            return view(request, token.student, _json(request))
+            return view(request, token, _json(request))
         except protocol.Invalid as error:
             return _error(422, str(error))
     return wrapped
+
+
+def _authenticated(view):
+    return _keyed(UploadToken, 'student',
+                  functools.wraps(view)(lambda request, key, body: view(request, key.student, body)))
 
 
 def _uuid(value):

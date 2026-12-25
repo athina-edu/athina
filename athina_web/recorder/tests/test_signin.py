@@ -121,7 +121,7 @@ class SignInTests(RecorderCase):
         self.assertContains(reply, 'Tick the box')
 
     def test_bad_or_unavailable(self):
-        self.assertEqual(self.client.get('/recorder/connect/').status_code, 400)
+        self.assertEqual(self.client.get('/recorder/connect/', {'a': ''}).status_code, 400)
         self.assertEqual(self.client.get('/recorder/connect/', {'a': '<b>', 'c': 'x'}).status_code,
                          400)
         GitLabApp.objects.all().delete()

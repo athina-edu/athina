@@ -2944,6 +2944,16 @@ def _notify_student_repo(course, student, assignment=None, repo_url=None, force=
             "<a href=\"%s\">Set it up before you start</a>. If you cannot use it, contact your "
             "instructor.</p>" % setup_url)
 
+    # The VS Code extension needs GitLab sign-in, and the address students reach Athina at.
+    from athina_web.recorder.signin import gitlab_for
+    app = gitlab_for(course)[1]
+    if app is not None and app.origin:
+        page = app.origin + '/recorder/connect/'
+        recorder_text += ("Working in VS Code? The Athina extension gets this repository, sends in your\n"
+                          "work and shows your feedback: %s\n\n" % page)
+        recorder_html += ("<p>Working in VS Code? The <a href=\"%s\">Athina extension</a> gets this repository, "
+                          "sends in your work and shows your feedback.</p>" % page)
+
     assignment_name = assignment.name
     subject = "[Athina] Your repository for %s has been created" % course.name
     text_body = (

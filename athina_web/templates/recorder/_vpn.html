@@ -1,2 +1,3 @@
-<p>If the {{ host|default:"GitLab" }} page does not open, connect to your university's VPN and try again. You need the VPN only to
-sign in, so you can disconnect afterwards.{% if exam %} Keep this browser open until you submit: closing it means signing in again.{% endif %}</p>
+<p>If the {{ host|default:"GitLab" }} page does not open, connect to your university's VPN and try again. {% if git %}You need the VPN to sign
+in, to get an assignment and to send your work, but not to read feedback.{% else %}You need the VPN only to
+sign in, so you can disconnect afterwards.{% endif %}{% if exam %} Keep this browser open until you submit: closing it means signing in again.{% endif %}</p>

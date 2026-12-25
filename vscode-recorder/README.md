@@ -1,11 +1,20 @@
-# Athina Recorder
+# Athina
 
-Records how your code is written in **one assignment folder**, and sends it to the Athina server
-your course uses. The status bar shows `Athina: recording` whenever it is on. Click it to pause.
+Your course's assignments in VS Code.
 
-It starts only after you connect: run **Athina: Connect to Athina**, read what is recorded, and sign
-in with GitLab. It never records other folders, other applications, your screen or your browser.
-Files that usually hold secrets (`.env`, keys, `credentials.*`) are skipped, and common password
-formats are removed from terminal text.
+- **Get your assignments.** The Athina side bar lists your repositories by course. One click gets one.
+- **Send in your work.** *Commit and push* saves, commits and pushes in one step.
+- **Read your feedback.** Test results and comments appear by themselves, with a notification.
 
-If you are offline, the log waits on your computer and is sent later.
+Choose the Athina icon, then **Sign in with GitLab**. Your GitLab key is kept in your computer's
+keychain and is only ever sent to your course's GitLab server, and to Athina when it has to be renewed.
+
+## Recording how code is written
+
+Some assignments ask for a recording. It is separate from signing in: it starts only after you run
+**Athina: Connect to Athina** in the assignment's folder and agree. The status bar shows
+`Athina: recording` whenever it is on. Click it to pause.
+
+It never records other folders, other applications, your screen or your browser. Files that usually
+hold secrets (`.env`, keys, `credentials.*`) are skipped, and common password formats are removed from
+terminal text. If you are offline, the log waits on your computer and is sent later.

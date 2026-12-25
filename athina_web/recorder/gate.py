@@ -19,12 +19,12 @@ REQUIRED, HELD = 'recorder_required', 'recorder_held_'
 
 def requires_recorder(assignment):
     config = getattr(assignment, 'recorder', None) if assignment is not None else None
-    return bool(config and config.in_force and config.origin)
+    return bool(config and config.in_force and config.accepting and config.origin)
 
 
 def _rule(config):
     """The JSON to publish, or None when grades are not tied to a recording."""
-    if not requires_recorder(config.assignment) or not config.accepting:
+    if not requires_recorder(config.assignment):
         return None
     done = set(Session.objects.filter(assignment=config.assignment, edited=True)
                .values_list('student_id', flat=True))

@@ -30,6 +30,11 @@ class GitLabApp(models.Model):
                                  related_name='recorder_gitlab_app')
     client_id = models.CharField(max_length=255)
     client_secret = models.CharField(max_length=255)
+    # The application has GitLab's write_repository scope ticked, so VS Code can
+    # clone and push for the student. Only the instructor can know this.
+    git_access = models.BooleanField(default=False)
+    # Where students reach Athina, for emails. As RecorderSettings.origin.
+    origin = models.CharField(max_length=255, blank=True, default='', editable=False)
 
 
 class RecorderSettings(models.Model):
@@ -100,10 +105,9 @@ class ConnectCode(models.Model):
     expires_at = models.DateTimeField()
 
 
-class UploadToken(models.Model):
-    """Upload-only key for one student (hence one course). Only a hash is kept."""
-    student = models.ForeignKey(Student, on_delete=models.CASCADE,
-                                related_name='recorder_tokens')
+class Key(models.Model):
+    """A secret that VS Code keeps. Only its hash is stored here."""
+    PREFIX = ''
     token_hash = models.CharField(max_length=64, unique=True)
     created_at = models.DateTimeField(default=timezone.now)
     expires_at = models.DateTimeField()
@@ -113,9 +117,51 @@ class UploadToken(models.Model):
     window_start = models.DateTimeField(default=timezone.now)
     window_count = models.PositiveIntegerField(default=0)
 
-    @staticmethod
-    def new_secret():
-        return 'athrec_' + secrets.token_urlsafe(32)
+    class Meta:
+        abstract = True
+
+    @classmethod
+    def new_secret(cls):
+        return cls.PREFIX + secrets.token_urlsafe(32)
+
+
+class UploadToken(Key):
+    """Upload-only key for one student (hence one course)."""
+    PREFIX = 'athrec_'
+    student = models.ForeignKey(Student, on_delete=models.CASCADE,
+                                related_name='recorder_tokens')
+
+
+class AppAccount(models.Model):
+    """Which GitLab account, on which server, somebody proved to own."""
+    gitlab_host = models.CharField(max_length=255)
+    gitlab_user_id = models.BigIntegerField()
+    gitlab_username = models.CharField(max_length=255)
+    app = models.ForeignKey(GitLabApp, on_delete=models.CASCADE)
+
+    class Meta:
+        abstract = True
+
+    def students(self):
+        """This person's roster entries. They go through Identity, so disconnecting
+        a student in Athina also ends what this key can see."""
+        return Student.objects.filter(recorder_identity__gitlab_host=self.gitlab_host,
+                                      recorder_identity__gitlab_user_id=self.gitlab_user_id)
+
+
+class AppCode(AppAccount):
+    """Like ConnectCode, for signing in to the whole extension."""
+    code_hash = models.CharField(max_length=64, unique=True)
+    challenge = models.CharField(max_length=64)
+    # GitLab's keys for cloning and pushing, on their way to VS Code. Encrypted with
+    # the code, which is not stored, so this row alone is of no use to anyone.
+    sealed = models.BinaryField(null=True)
+    expires_at = models.DateTimeField()
+
+
+class AppKey(Key, AppAccount):
+    """Lets VS Code list one person's own repositories and read the feedback in them."""
+    PREFIX = 'athapp_'
 
 
 class Session(models.Model):

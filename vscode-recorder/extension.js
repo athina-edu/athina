@@ -6,6 +6,8 @@ const path = require('path');
 const core = require('./lib/core');
 const { Recorder } = require('./lib/recorder');
 const { SessionLog, upload, ServerError } = require('./lib/log');
+const { Account } = require('./lib/account');
+const { Sidebar } = require('./lib/sidebar');
 
 const UPLOAD_EVERY = 20000;
 const CONFIG = ['.athina', 'recorder.json'];
@@ -43,8 +45,17 @@ class App {
         const setup = core.parseSetup(JSON.parse(fs.readFileSync(path.join(uri.fsPath, ...CONFIG), 'utf8')).setup);
         if (setup) return { folder: uri, ...setup };
       } catch { /* not an assignment folder */ }
+      // Repositories made before the recorder was switched on do not have that file.
+      const linked = core.parseSetup((this.context.globalState.get('setupLinks') || {})[uri.fsPath]);
+      if (linked) return { folder: uri, ...linked };
     }
     return null;
+  }
+
+  /** The side bar knows which recorder belongs to a folder it opens. */
+  async link(folder, setup) {
+    if (!core.parseSetup(setup)) return;
+    await this.context.globalState.update('setupLinks', { ...this.context.globalState.get('setupLinks'), [folder]: setup });
   }
 
   dir(target) {
@@ -70,7 +81,7 @@ class App {
   /** On startup: resume silently if this folder was already agreed to. */
   async resume() {
     const target = this.configured();
-    if (!target) return;
+    if (!target || !vscode.workspace.isTrusted) return;
     this.target = target;
     if (this.context.workspaceState.get('paused')) return this.showPaused();
     if (!this.context.globalState.get(this.agreedKey(target))) {
@@ -137,9 +148,8 @@ class App {
 
   async signIn(target) {
     const verifier = crypto.randomBytes(32).toString('hex');
-    await this.browse(vscode.Uri.parse(
+    const code = await this.browserCode(vscode.Uri.parse(
       `${target.origin}/recorder/connect/?a=${target.assignment}&c=${core.sha256(verifier)}`));
-    const code = await this.waitForCode();
     if (!code) return null;
     try {
       const reply = await this.post(target.origin, 'token', { code: code.trim(), verifier });
@@ -151,6 +161,12 @@ class App {
       vscode.window.showErrorMessage(`Could not connect to Athina: ${error.message}`);
       return null;
     }
+  }
+
+  async browserCode(uri) {
+    this.waiting?.(null); // an earlier sign-in that was never finished
+    await this.browse(uri);
+    return this.waitForCode();
   }
 
   /** The code arrives through the browser link, or is pasted by hand. */
@@ -301,14 +317,20 @@ function activate(context) {
   command('connect', 'connect');
   command('menu', 'menu');
   command('aiStatement', 'aiStatement');
+  const account = new Account(context, (uri) => app.browserCode(uri));
+  const sidebar = new Sidebar(context, account, app);
+  app.sidebarAccount = account;
+  context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => { app.resume(); sidebar.soon(); }));
   context.subscriptions.push(vscode.window.registerUriHandler({
     handleUri: (uri) => {
-      const code = new URLSearchParams(uri.query).get('code');
+      const query = new URLSearchParams(uri.query), code = query.get('code');
+      if (uri.path === '/open') sidebar.openedFromPage(query.get('athina'));
       if (uri.path === '/connect' && code && app.waiting) app.waiting(code);
     },
   }));
   app.resume().catch((error) => console.error('Athina recorder', error));
-  return { app }; // for the integration test
+  sidebar.start().catch((error) => console.error('Athina', error));
+  return { app, sidebar }; // for the integration test
 }
 
 async function deactivate() {

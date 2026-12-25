@@ -608,10 +608,12 @@ def sign_in_settings(request, exam):
     owner_id = exam.course.owner
     app = GitLabApp.objects.filter(owner_id=owner_id).first()
     form = GitLabAppForm(request.POST or None,
-                         initial={'client_id': app.client_id if app else ''})
+                         initial={'client_id': app.client_id if app else '',
+                                  'git_access': bool(app and app.git_access)})
     if request.method == 'POST' and form.is_valid():
         data = form.cleaned_data
-        problem = (save_gitlab_app(owner_id, data['client_id'], data['client_secret'])
+        problem = (save_gitlab_app(owner_id, data['client_id'], data['client_secret'],
+                                   data['git_access'], request.build_absolute_uri('/').rstrip('/'))
                    if data['client_id'] else 'Fill in both values.')
         if not problem:
             messages.success(request, 'Saved.')

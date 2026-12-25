@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import api, signin, views
+from . import api, app_api, signin, views
 
 urlpatterns = [
     # Reachable by students without an Athina account.
@@ -11,6 +11,11 @@ urlpatterns = [
     path('api/status/', api.status, name='api_status'),
     path('api/events/', api.events, name='api_events'),
     path('api/ai-statement/', api.ai_statement, name='api_ai_statement'),
+    path('api/app/token/', app_api.token, name='app_token'),
+    path('api/app/work/', app_api.work, name='app_work'),
+    path('api/app/feedback/', app_api.feedback, name='app_feedback'),
+    path('api/app/git/', app_api.git, name='app_git'),
+    path('api/app/signout/', app_api.sign_out, name='app_signout'),
     # Instructors and TAs.
     path('<int:assignment_id>/', views.panel, name='panel'),
     path('<int:assignment_id>/settings/', views.settings_page, name='settings'),

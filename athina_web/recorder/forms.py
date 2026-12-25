@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 
 from .models import RecorderSettings
 
@@ -38,6 +39,10 @@ class RecorderSettingsForm(forms.ModelForm):
         if data.get('required') and not data.get('enabled'):
             self.add_error('required', 'Students can only be required to record while recording is '
                                        'on. Tick the box above too, or untick this one.')
+        ends = data.get('final_grades_on')
+        if data.get('enabled') and ends and ends < timezone.localdate():
+            self.add_error('final_grades_on', 'This date has passed, so nothing could be recorded. '
+                                              'Check the year, or turn recording off above.')
         return data
 
     def clean_retention_months(self):
@@ -55,3 +60,7 @@ class GitLabAppForm(forms.Form):
         max_length=255, required=False, label='Secret',
         widget=forms.PasswordInput(attrs={'class': 'form-control', 'autocomplete': 'off',
                                           'placeholder': 'unchanged if left empty'}))
+    git_access = forms.BooleanField(
+        required=False, label='Students can clone and push from VS Code',
+        help_text='Tick this only after ticking write_repository for the application in GitLab. '
+                  'Otherwise GitLab refuses the sign-in from the Athina extension.')

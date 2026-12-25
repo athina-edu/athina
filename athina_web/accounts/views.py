@@ -167,7 +167,9 @@ def profile(request):
         if 'gitlab_app_id' in request.POST and user_profile.role != UserProfile.ROLE_TA:
             from athina_web.recorder.signin import save_gitlab_app
             problem = save_gitlab_app(request.user.id, request.POST['gitlab_app_id'],
-                                      request.POST.get('gitlab_app_secret', ''))
+                                      request.POST.get('gitlab_app_secret', ''),
+                                      'gitlab_app_git' in request.POST,
+                                      request.build_absolute_uri('/').rstrip('/'))
             if problem:
                 django_messages.error(request, "Student sign-in was not changed. " + problem)
 
@@ -185,6 +187,7 @@ def profile(request):
     return render(request, 'accounts/profile.html', {
         # The secret itself is never sent back to the browser.
         "gitlab_app": GitLabApp.objects.filter(owner=request.user).first(),
+        "vscode_page": request.build_absolute_uri(reverse('recorder:connect')),
         "gitlab_app_callback": request.build_absolute_uri(reverse('recorder:connect_callback')),
         "user_profile": user_profile,
         "active_providers": active_providers,

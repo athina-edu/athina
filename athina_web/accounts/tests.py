@@ -601,6 +601,12 @@ class TestStudentSignInApplication(TestCase):
         self.assertContains(page, '/recorder/connect/callback/')
         self.assertNotContains(page, 'very-secret')
 
+    def test_permission_to_clone(self):
+        data = {'gitlab_url': 'gitlab.example.edu', 'timezone': 'auto', 'gitlab_app_id': 'a', 'gitlab_app_secret': 's'}
+        for extra, saved in (({'gitlab_app_git': 'on'}, True), ({}, False)):
+            self.client.post(self.url, {**data, **extra})
+            self.assertEqual((self.apps.get().git_access, self.apps.get().origin), (saved, 'http://testserver'))
+
     def test_empty_secret_keeps_the_saved_one(self):
         self.save('app-1', 's1')
         self.save('app-1')
