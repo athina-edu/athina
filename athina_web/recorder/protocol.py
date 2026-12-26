@@ -65,7 +65,7 @@ _ID = _int(0, 10 ** 9)
 #: kind -> {field: check}. All fields are required, none may be added.
 KINDS = {
     'start': {'v': _text(40), 'vs': _text(60), 'os': _text(40), 'paste': _bool},
-    'exts': {'list': _extensions},
+    'exts': {'list': _extensions},  # versions before 0.3.2; see without_extensions
     'snap': {'f': _path, 'x': _text(MAX_TEXT),
              'why': lambda v: v in ('first', 'same', 'offline', 'resync')},
     'edit': {'f': _path, 'c': _changes, 'o': lambda v: v in EDIT_ORIGINS,
@@ -89,6 +89,13 @@ def genesis(session_uuid):
 
 def advance(previous, line):
     return hashlib.sha256((previous + '\n' + line).encode('utf-8', 'surrogatepass')).hexdigest()
+
+
+def without_extensions(line):
+    """Which extensions a student has is not ours to know. Old versions of the recorder
+    still send the list; keep the event, so that the numbering holds, but not the list."""
+    event = json.loads(line)
+    return json.dumps({**event, 'list': []}, separators=(',', ':')) if event['k'] == 'exts' else line
 
 
 def _no_constants(name):

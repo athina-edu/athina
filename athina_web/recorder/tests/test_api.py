@@ -1,12 +1,16 @@
 import json
 import uuid
+import zlib
 from datetime import timedelta
+from importlib import import_module
 
+from django.apps import apps
 from django.utils import timezone
 
 from athina_web.assignments.models import Assignment, Course, Student
 from athina_web.recorder import protocol
 from athina_web.recorder.models import AIStatement, Chunk, RecorderSettings, Session
+from athina_web.recorder.services import load_session
 
 from .base import RecorderCase, Script
 
@@ -23,6 +27,22 @@ class UploadTests(RecorderCase):
         reply = self.call('events', rest, key)
         self.assertEqual(reply.json(), {'next': len(events), 'hash': rest['last']})
         self.assertEqual(Session.objects.get().student, self.student)
+
+    def test_extension_lists_are_not_kept(self):
+        mine = [['github.copilot', '1.0', True]]
+        script = Script().start().add('exts', list=mine).snap()
+        body = self.batch(script.events)
+        reply = self.call('events', body, self.key())
+        self.assertEqual(reply.json(), {'next': 3, 'hash': body['last']})  # old versions keep working
+        events, _ = load_session(Session.objects.get())
+        self.assertEqual([(e['q'], e['k']) for e in events], [(0, 'start'), (1, 'exts'), (2, 'snap')])
+        self.assertNotIn('copilot', str(events))
+        # What was stored before this was changed.
+        chunk = Chunk.objects.get()
+        chunk.events = zlib.compress('\n'.join(map(json.dumps, script.events)).encode())
+        chunk.save()
+        import_module('athina_web.recorder.migrations.0005_forget_extensions').forget(apps, None)
+        self.assertEqual(load_session(Session.objects.get())[0], events)
 
     def test_needs_a_valid_key(self):
         body = self.batch(self.events())

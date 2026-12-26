@@ -1,5 +1,7 @@
 # Exclude sensitive/unnecessary files from the Docker build context
 .git
+.env
+.env.*
 .gitignore
 .github
 .semaphore

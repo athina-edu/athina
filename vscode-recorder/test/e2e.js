@@ -116,6 +116,7 @@ exports.run = async () => {
   const everything = JSON.stringify(events());
   results.leaks = ['topsecret', 'not yours'].filter((s) => everything.includes(s));
   results.kinds = [...new Set(events().map((e) => e.k))].sort();
+  assert.ok(!results.kinds.includes('exts'), 'the list of extensions is nobody\'s business');
   await app.sync();
   results.pendingAfterSync = app.recorder.log.pending.length;
   results.status = app.status.text;

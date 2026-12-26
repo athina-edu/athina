@@ -183,7 +183,7 @@ def events(request, student, body):
             raise protocol.Invalid('a session begins with exactly one start event')
         edited = edited or event['k'] == 'edit'
 
-    packed = zlib.compress('\n'.join(lines).encode('utf-8', 'surrogatepass'), 6)
+    packed = zlib.compress('\n'.join(map(protocol.without_extensions, lines)).encode('utf-8', 'surrogatepass'), 6)
     try:
         with transaction.atomic():
             # Lock the student so parallel uploads cannot slip past the quota.

@@ -42,7 +42,7 @@ class AttackTests(SimpleTestCase):
                          {'background_edit': 'medium'})
 
     def test_accepted_suggestions(self):
-        script = self.begin().add('exts', list=[['github.copilot', '1.0', True]])
+        script = self.begin()
         for n in range(3):
             script.insert(ANSWER.replace('dept', 'team%d' % n))
         self.assertEqual(codes(script), {'suggestions': 'medium'})

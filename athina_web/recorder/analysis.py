@@ -16,7 +16,7 @@ import statistics
 import time
 
 #: Bump whenever the output changes, so cached results are recomputed.
-VERSION = 1
+VERSION = 2
 
 BLOCK_CHARS = 80      # non-space characters that make an insertion a "block"
 BLOCK_LINES = 3       # ... or this many non-blank lines
@@ -31,12 +31,6 @@ IDLE_MS = 5 * 60 * 1000
 CLOCK_SLACK_MS = 5 * 60 * 1000
 #: A normal log takes well under a second; this stops one built to stall the page.
 MAX_SECONDS = 8
-
-AI_EXTENSIONS = re.compile(
-    r'copilot|codeium|windsurf|tabnine|claude|chatgpt|openai|codewhisperer|amazon-q|'
-    r'\bcody\b|sourcegraph\.|supermaven|continue\.continue|cline|roo-?code|kilo-?code|'
-    r'gemini|geminicodeassist|blackbox|aider|intellicode|codegpt|augment|jetbrains\.junie',
-    re.I)
 
 _ANSI = re.compile(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[@-_]')
 
@@ -109,8 +103,6 @@ class _Run:
         self.flags = []
         self.states = {}          # file -> normalised hashes of every known version
         self.suggestions = []
-        self.ai_extensions = set()
-        self.extensions = {}
         self.terminal = {}
         self.gaps = []
 
@@ -284,11 +276,11 @@ def _patterns(run):
             if cv < RHYTHM_MAX_CV:
                 run.flag('regular_rhythm', 'low', stats['first'], stats['session'],
                          'Unusually even typing rhythm over %d keys' % len(intervals), name)
-    if len(run.suggestions) >= SUGGESTION_REPEATS and run.ai_extensions:
+    if len(run.suggestions) >= SUGGESTION_REPEATS:
         first = run.suggestions[0]
         run.flag('suggestions', 'medium', first[0], first[3],
-                 '%d blocks appeared in one step with no paste, while an AI extension was '
-                 'active; consistent with accepting suggestions' % len(run.suggestions),
+                 '%d blocks appeared in one step with no paste; consistent with accepting '
+                 'suggestions' % len(run.suggestions),
                  first[1], first[4])
     else:
         for t, name, lines, session, seq in run.suggestions:
@@ -335,11 +327,6 @@ def analyse(sessions, starter=(), submitted=None):
             if kind == 'start':
                 if not event['paste']:
                     run.gaps.append('paste detection was switched off in VS Code')
-            elif kind == 'exts':
-                for ext_id, version, is_active in event['list']:
-                    run.extensions[ext_id] = version
-                    if is_active and AI_EXTENSIONS.search(ext_id):
-                        run.ai_extensions.add(ext_id)
             elif kind == 'snap':
                 _snapshot(run, event, sid)
             elif kind == 'disk':
@@ -412,7 +399,5 @@ def analyse(sessions, starter=(), submitted=None):
         'typed': typed,
         'delete_ratio': round(deleted / typed, 3) if typed else None,
         'key_interval_ms': round(statistics.median(intervals)) if intervals else None,
-        'ai_extensions': sorted(run.ai_extensions),
-        'extensions': sorted('%s %s' % item for item in run.extensions.items()),
         'files': {name: from_units(text) for name, text in sorted(run.files.items())},
     }

@@ -66,9 +66,6 @@
 <h2>Pushes received by Athina</h2>
 <p class="small">{% for push in pushes %}{{ push.received_at|date:"M j, H:i" }}{% if push.commit %} (<code>{{ push.commit|slice:":8" }}</code>){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}None while the recorder was on.{% endfor %}</p>
 
-{% if data.extensions %}<h2>VS Code extensions</h2>
-<p class="small">{% if data.ai_extensions %}<strong>AI-related and active:</strong> {{ data.ai_extensions|join:", " }}. {% endif %}All: {{ data.extensions|join:", " }}</p>{% endif %}
-
 {% if can_manage %}
 <h2>Manage this recording</h2>
 <div class="manage panel">

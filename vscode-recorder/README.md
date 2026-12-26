@@ -15,6 +15,7 @@ Some assignments ask for a recording. It is separate from signing in: it starts 
 **Athina: Connect to Athina** in the assignment's folder and agree. The status bar shows
 `Athina: recording` whenever it is on. Click it to pause.
 
-It never records other folders, other applications, your screen or your browser. Files that usually
+It never records other folders, other applications, your screen, your browser or which VS Code
+extensions you use. Files that usually
 hold secrets (`.env`, keys, `credentials.*`) are skipped, and common password formats are removed from
 terminal text. If you are offline, the log waits on your computer and is sent later.

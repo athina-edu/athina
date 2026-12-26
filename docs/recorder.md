@@ -103,7 +103,8 @@ for confirmation first, and is refused while there is a hold.
 - A student controls their own computer and can forge a log. The hash chain only prevents changing what
   was already uploaded. Retyping from another screen looks almost like honest typing.
 - Sign-in proves whose GitLab account was used, not who was at the keyboard.
-- Command Prompt on Windows reports no commands. An edit made by an AI suggestion is only inferred.
+- Command Prompt on Windows reports no commands. An edit made by an AI suggestion is only inferred,
+  from how the code appeared. The recorder does not look at which extensions a student has.
 - The roster must be in Athina. A course that takes its students only from Canvas has none to match.
 
 ## Tests

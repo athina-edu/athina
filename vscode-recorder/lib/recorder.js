@@ -34,7 +34,6 @@ class Recorder {
   async start() {
     const paste = vscode.workspace.getConfiguration('editor').get('pasteAs.enabled', true) !== false;
     this.log.add('start', { v: this.version, vs: vscode.version, os: `${os.platform()} ${os.arch()}`, paste });
-    this.recordExtensions();
     if (!vscode.window.state.focused) this.log.add('focus', { on: false });
     this.listen();              // before the scan, so nothing falls in between
     await this.scan();
@@ -142,7 +141,6 @@ class Recorder {
     on(vscode.debug.onDidTerminateDebugSession, run('debug', false));
     on(vscode.tasks.onDidStartTask, run('task', true));
     on(vscode.tasks.onDidEndTask, run('task', false));
-    on(vscode.extensions.onDidChange, this.recordExtensions);
 
     this.disposables.push(vscode.languages.registerDocumentPasteEditProvider({ scheme: 'file' }, {
       provideDocumentPasteEdits: async (doc, _ranges, data) => {
@@ -154,10 +152,8 @@ class Recorder {
       },
     }, { providedPasteEditKinds: [], pasteMimeTypes: ['text/plain'] }));
 
-    let beats = 0;
     const timer = setInterval(() => {
       this.log.add('hb');
-      if (++beats % 5 === 0) this.recordExtensions(); // some activate late
       this.saveState();
       this.log.flush();
     }, 60000);
@@ -240,15 +236,6 @@ class Recorder {
     this.commands.delete(e.execution);
     const code = Number.isInteger(e.exitCode) ? e.exitCode : null;
     command.done.then(() => this.log.add('cmdend', { id: command.id, code }));
-  }
-
-  recordExtensions() {
-    const list = vscode.extensions.all
-      .filter((x) => !x.packageJSON.isBuiltin || /copilot/i.test(x.id))
-      .map((x) => [x.id.slice(0, 200), String(x.packageJSON.version || '').slice(0, 60), x.isActive])
-      .sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(0, 1000);
-    const key = JSON.stringify(list);
-    if (key !== this.extensionsKey) { this.extensionsKey = key; this.log.add('exts', { list }); }
   }
 
   /** Remember what each file looked like, to notice changes made while closed. */
