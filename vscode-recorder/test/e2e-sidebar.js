@@ -52,7 +52,8 @@ exports.run = async () => {
   try {
     await vscode.commands.executeCommand('workbench.view.extension.athina');
     await picture('1-signed-out');
-    await sidebar.signIn(ORIGIN);
+    results.bundled = sidebar.bundled(); // set when this runs from a downloaded copy
+    await sidebar.signIn(results.bundled ? undefined : ORIGIN);
     assert.ok(sidebar.signedIn, 'signed in');
     results.list = sidebar.all().map((w) => [w.course, w.name, w.status]);
     await picture('2-list');

@@ -6,12 +6,15 @@ application allows it, VS Code also gets GitLab's keys for cloning and pushing. 
 passes those on and does not keep them.
 """
 import hashlib
+import io
 import json
 import os
 import secrets
+import zipfile
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -20,7 +23,7 @@ from athina_web.assignments.models import Course, Student
 from . import signin
 from .models import AppCode, GitLabApp
 from .services import digest
-from .work import EXTENSION_FILE
+from .work import extension_path
 
 SCOPES = 'read_user write_repository'
 
@@ -35,13 +38,23 @@ def servers():
     return found
 
 
+def download(request):
+    """The extension, told which Athina it came from so that nobody has to type the address."""
+    with open(extension_path(), 'rb') as file:
+        package = io.BytesIO(file.read())
+    with zipfile.ZipFile(package, 'a', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('extension/athina.json',
+                         json.dumps({'origin': request.build_absolute_uri('/').rstrip('/')}))
+    return HttpResponse(package.getvalue(), content_type='application/octet-stream', headers={
+        'Content-Disposition': 'attachment; filename="athina.vsix"', 'Cache-Control': 'no-store'})
+
+
 def start(request, params):
     """Without a challenge: the page that explains the extension. With one: sign in."""
     challenge, choices = params.get('c', ''), servers()
     if not signin._CHALLENGE.fullmatch(challenge):
         return render(request, 'recorder/app_setup.html', {
-            'extension': EXTENSION_FILE, 'nonce': request.csp_nonce,
-            'origin': request.build_absolute_uri('/').rstrip('/')})
+            'nonce': request.csp_nonce})
     if not choices:
         return signin._problem(request, 'GitLab sign-in has not been set up in Athina yet. '
                                         'Please tell your instructor.', 503)

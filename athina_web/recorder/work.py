@@ -27,11 +27,15 @@ _COLUMNS = ('course_id, assignment_id, user_id, repository_url, commit_date, las
             'force_test, webhook_event, tester_active, tester_date')
 
 
+def extension_path():
+    return os.path.join(settings.BASE_DIR, 'athina_web', 'static', EXTENSION_FILE)
+
+
 @functools.lru_cache
 def extension_version():
     """The version students would download now, so VS Code can point out an update."""
     try:
-        with zipfile.ZipFile(os.path.join(settings.BASE_DIR, 'athina_web', 'static', EXTENSION_FILE)) as package:
+        with zipfile.ZipFile(extension_path()) as package:
             return json.loads(package.read('extension/package.json'))['version']
     except (OSError, ValueError, KeyError, zipfile.BadZipFile):
         return None

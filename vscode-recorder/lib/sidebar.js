@@ -84,8 +84,9 @@ class Sidebar {
 
   /** `origin` comes from the button on Athina's own page. */
   async signIn(origin) {
-    origin ||= this.account.origin || this.recorder.configured()?.origin;
-    if (!origin) {
+    origin ||= this.account.origin || this.bundled() || this.recorder.configured()?.origin;
+    const typed = !origin;
+    if (typed) {
       const text = await vscode.window.showInputBox({
         title: 'Address of your Athina', prompt: 'Your instructor has this address', placeHolder: 'https://athina.example.edu', ignoreFocusOut: true,
         validateInput: (v) => (!v || f.parseOrigin(v) ? null : 'Enter an address that starts with https://'),
@@ -94,11 +95,20 @@ class Sidebar {
       if (!origin) return;
     }
     await this.account.setOrigin(origin);
-    if (await this.account.signIn()) {
+    let done = false;
+    try { done = await this.account.signIn(); }
+    finally { if (typed && !done) await this.account.setOrigin(undefined); } // it may have been a typing mistake
+    if (done) {
       this.setSignedIn(true);
       await this.refresh();
       vscode.commands.executeCommand('athina.work.focus');
     }
+  }
+
+  /** Athina writes its own address into the extension when a student downloads it. */
+  bundled() {
+    try { return f.parseOrigin(JSON.parse(fs.readFileSync(vscode.Uri.joinPath(this.context.extensionUri, 'athina.json').fsPath, 'utf8')).origin); }
+    catch { return null; }
   }
 
   async openedFromPage(text) {

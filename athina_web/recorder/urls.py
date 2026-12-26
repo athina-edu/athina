@@ -1,11 +1,12 @@
 from django.urls import path
 
-from . import api, app_api, signin, views
+from . import api, app_api, appsignin, signin, views
 
 urlpatterns = [
     # Reachable by students without an Athina account.
     path('setup/<uuid:public_id>/', views.setup, name='setup'),
     path('connect/', signin.connect, name='connect'),
+    path('connect/athina.vsix', appsignin.download, name='extension'),
     path('connect/callback/', signin.connect_callback, name='connect_callback'),
     path('api/token/', api.token, name='api_token'),
     path('api/status/', api.status, name='api_status'),

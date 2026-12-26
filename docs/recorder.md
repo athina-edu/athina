@@ -28,6 +28,8 @@ whether or not the recorder is on. Students get it at `/recorder/connect/`.
 settings page) and save. In the other order GitLab refuses the sign-in. Without this, the side bar still
 shows status and feedback, and Git asks students for their own credentials.
 
+- Students download the extension from `/recorder/connect/athina.vsix`. Athina adds its own address to the
+  file (`extension/athina.json`), so the extension does not ask for it.
 - One sign-in covers all courses whose instructor uses that GitLab server.
 - GitLab's keys for cloning and pushing go to VS Code's secret storage. Athina passes them on, encrypted
   for the few minutes in between, and renews them on request because that takes the application's secret.

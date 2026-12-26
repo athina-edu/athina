@@ -1,8 +1,8 @@
-{% extends 'recorder/standalone.html' %}{% load static %}
+{% extends 'recorder/standalone.html' %}
 {% block body %}
 <h1>Recorder for {{ config.assignment.name }}</h1>
 <ol>
-  <li><a href="{% static extension %}" download>Download the Athina recorder extension</a>.</li>
+  <li><a href="{% url 'recorder:extension' %}" download>Download the Athina recorder extension</a>.</li>
   <li>In VS Code, open the Extensions view, choose <strong>… → Install from VSIX</strong>, and pick
       the file.</li>
   <li>Open your assignment folder in VS Code.</li>

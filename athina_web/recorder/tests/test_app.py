@@ -1,8 +1,10 @@
 """The Athina side bar in VS Code: sign-in, the work list, and feedback."""
 import hashlib
+import io
 import json
 import re
 import sqlite3
+import zipfile
 from datetime import timedelta
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
@@ -59,6 +61,15 @@ class SignInTests(AppCase):
     def test_page_without_a_challenge_explains_the_extension(self):
         self.assertContains(self.client.get('/recorder/connect/'), 'Athina for VS Code')
         self.assertContains(self.client.get('/recorder/connect/'), 'to send your work')
+
+    def test_download_knows_this_athina(self):
+        self.assertContains(self.client.get('/recorder/connect/'), 'href="/recorder/connect/athina.vsix"')
+        self.assertContains(self.client.get(self.config.setup_url), 'href="/recorder/connect/athina.vsix"')
+        reply = self.client.get('/recorder/connect/athina.vsix')
+        with zipfile.ZipFile(io.BytesIO(reply.content)) as package:
+            self.assertIsNone(package.testzip())
+            self.assertEqual(json.loads(package.read('extension/athina.json')), {'origin': 'http://testserver'})
+            self.assertIn('extension/package.json', package.namelist())
 
     def test_git_keys_reach_vs_code_and_are_not_kept(self):
         code = self.code(self.sign_in())

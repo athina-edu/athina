@@ -1,16 +1,13 @@
-{% extends 'recorder/standalone.html' %}{% load static %}
+{% extends 'recorder/standalone.html' %}
 {% block title %}Athina for VS Code{% endblock %}
 {% block body %}
 <h1>Athina for VS Code</h1>
 <p>Get your assignments, send in your work and read your feedback without leaving VS Code.</p>
 <ol>
-  <li><a href="{% static extension %}" download>Download the Athina extension</a>.</li>
+  <li><a href="{% url 'recorder:extension' %}" download>Download the Athina extension</a>.</li>
   <li>In VS Code, open the Extensions view, choose <strong>… → Install from VSIX</strong>, and pick
       the file.</li>
-  <li><a class="button" href="vscode://athina-edu.athina-recorder/open?athina={{ origin|urlencode:'' }}">Open Athina in VS Code</a></li>
-  <li>Choose <strong>Sign in with GitLab</strong>.</li>
+  <li>Choose the Athina icon at the side of VS Code, then <strong>Sign in with GitLab</strong>.</li>
 </ol>
-<p>If the button does nothing, choose the Athina icon at the side of VS Code. When it asks for an address,
-paste this one: <span class="code">{{ origin }}</span></p>
 {% include 'recorder/_vpn.html' with git=1 %}
 {% endblock %}

@@ -25,7 +25,6 @@ from .services import (analyse_student, delete_logs, grading_user_ids, load_sess
                        sessions_for, starter_texts)
 from .signin import gitlab_for, gitlab_host
 from .templatetags.recorder_tags import ms_datetime
-from .work import EXTENSION_FILE
 
 log = logging.getLogger('athina_web.recorder')
 
@@ -164,7 +163,7 @@ def setup(request, public_id):
         return render(request, 'recorder/closed.html',
                       {'config': config, 'nonce': request.csp_nonce}, status=404)
     return render(request, 'recorder/setup.html', {
-        'config': config, 'extension': EXTENSION_FILE,
+        'config': config,
         'nonce': request.csp_nonce})
 
 
