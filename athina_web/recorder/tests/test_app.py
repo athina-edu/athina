@@ -1,5 +1,6 @@
 """The Athina side bar in VS Code: sign-in, the work list, and feedback."""
 import hashlib
+import json
 import re
 import sqlite3
 from datetime import timedelta
@@ -7,9 +8,9 @@ from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth.models import User
-from django.core.cache import cache
 from django.utils import timezone
 
+from athina_web.assignments import override_views
 from athina_web.assignments import views as core
 from athina_web.assignments.models import Assignment, AssignmentRepo, Course, Student
 from athina_web.recorder.models import AppCode, AppKey, GitLabApp, Identity
@@ -25,7 +26,6 @@ KEYS = {'access_token': 'gl-access', 'refresh_token': 'gl-refresh', 'expires_in'
 
 class AppCase(RecorderCase):
     def setUp(self):
-        cache.clear()
         GitLabApp.objects.update(git_access=True)
         self.repo = AssignmentRepo.objects.create(assignment=self.assignment, student=self.student,
                                                   repository_url=REPO)
@@ -106,10 +106,19 @@ class WorkTests(AppCase):
             drop table users;
             create table users(user_id int, course_id int, assignment_id int, repository_url text,
               commit_date timestamp, last_graded timestamp, force_test int default 0, webhook_event int default 0,
-              tester_active int default 0, tester_date timestamp, gitlab_issue_iid int default 0);''')
-        patch = mock.patch.object(core, 'connect_to_db', lambda: grading)
-        patch.start()
-        self.addCleanup(patch.stop)
+              tester_active int default 0, tester_date timestamp, gitlab_issue_iid int default 0,
+              secondary_id text, user_fullname text, last_grade int, last_report blob, llm_guidance text);
+            create table testresults(user_id int, course_id int, assignment_id int, key text, script text, name text,
+              weight real default 1, score real, passed int, detail text, override_score real, note text default '',
+              overridden_by text, overridden_at timestamp);''')
+        self.yaml = {'output_method': 'gitlab_issues', 'total_points': 80}
+        for module, name, value in ((core, 'connect_to_db', lambda: grading),
+                                    (override_views, 'connect_to_db', lambda: grading),
+                                    (core, '_read_assignment_yaml', lambda a: self.yaml),
+                                    (override_views, '_read_assignment_yaml', lambda a: self.yaml)):
+            patch = mock.patch.object(module, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
         db.execute("insert into users(user_id, course_id, assignment_id, repository_url, commit_date, last_graded) "
                    "values(1, ?, ?, ?, '2026-12-01 10:00:00', '2026-12-01 10:01:00')",
                    (self.course.pk, self.assignment.pk, REPO))
@@ -179,57 +188,82 @@ class WorkTests(AppCase):
 
     # --- feedback ---
 
-    def issue(self, iid, **fields):
-        return {'iid': iid, 'title': 'Grade Report', 'description': '| **Grade** | 61 / 100 |\n', 'state': 'opened',
-                'web_url': 'https://gitlab.example.edu/x', 'created_at': 'c', 'updated_at': 'u',
-                'user_notes_count': 0, 'confidential': False, **fields}
+    def grade(self, uid=1, **fields):
+        pair = (self.course.pk, self.assignment.pk)
+        for name, value in {'secondary_id': 'Alice@example.edu', 'last_grade': 40, 'last_report': b'q1 ok \xff',
+                            'llm_guidance': 'Look at **q2**', **fields}.items():
+            self.db.execute('update users set %s=? where user_id=?' % name, (value, uid))
+        for key, name, score, passed, detail in (('0:q1', 'q1', 100, 1, ''), ('0:q2', 'q2', 0, 0, 'expected 3'),
+                                                 ('1:style', 'style', 50, None, '')):
+            self.db.execute('insert into testresults(user_id, course_id, assignment_id, key, script, name, score, '
+                            'passed, detail) values(?,?,?,?,?,?,?,?,?)',
+                            (uid,) + pair + (key, 'bash test-%s.sh' % key[0], name, score, passed, detail))
 
-    def feedback(self, answers, repo=None):
-        self.asked = []
+    def feedback(self, repo=None):
+        return self.call('app/feedback', {'repo': repo or self.repo.pk}, self.token)
 
-        def get(url, **kwargs):
-            self.asked.append((url, kwargs))
-            return Reply(answers[re.sub(r'.*sql-1-alice', '', url)])
-        self.faculty.profile.gitlab_enabled, self.faculty.profile.gitlab_token = True, 'instructor-key'
-        self.faculty.profile.save()
-        with mock.patch('athina_web.recorder.work.requests.get', side_effect=get):
-            return self.call('app/feedback', {'repo': repo or self.repo.pk}, self.token)
+    def result(self):
+        reply = self.feedback()
+        self.assertEqual(reply.status_code, 200, reply.content)
+        return reply.json()['result']
 
-    def test_issues_and_comments(self):
-        note = {'id': 1, 'system': False, 'body': 'Look at q2', 'created_at': 'n',
-                'author': {'id': 3, 'name': 'Robin'}}
-        [issue] = self.feedback({
-            '/issues': [self.issue(4, user_notes_count=3)],
-            '/issues/4/notes': [{**note, 'id': 9, 'system': True}, {**note, 'id': 8, 'internal': True},
-                                {**note, 'id': 2, 'author': {'id': 7, 'name': 'Alice'}}, note]}).json()['issues']
-        self.assertEqual(issue['grade'], '61 / 100')
-        self.assertEqual([(c['id'], c['author'], c['mine']) for c in issue['comments']],
-                         [(1, 'Robin', False), (2, 'Alice', True)])
-        self.assertNotIn('instructor-key', str(issue))
-        asked = len(self.asked)
-        self.feedback({})  # from the cache
-        self.assertEqual((asked, self.asked), (2, []))
+    def test_results(self):
+        self.assertIsNone(self.result())  # tested once, but nothing was stored
+        self.grade()
+        with mock.patch('requests.sessions.Session.request', side_effect=AssertionError('no GitLab')):
+            result = self.result()
+        self.assertEqual((result['grade'], result['at'], result['corrected'], result['guidance'], result['output']),
+                         ('40 / 80', '2026-12-01T10:01:00+00:00', False, 'Look at **q2**', 'q1 ok \ufffd'))
+        self.assertEqual([(t['name'], t['passed'], t['score'], t['detail']) for t in result['tests']],
+                         [('q1', True, 100, ''), ('q2', False, 0, 'expected 3'), ('style', False, 50, '')])
 
-    def test_confidential_issues_need_reporter_access(self):
-        issues = [self.issue(1, confidential=True), self.issue(2)]
-        for access, seen in ((20, [1, 2]), (10, [2]), (None, [2])):
-            cache.clear()
-            reply = self.feedback({'/issues': issues, '/members/all/7': {'access_level': access}})
-            self.assertEqual([i['iid'] for i in reply.json()['issues']], seen)
+    def test_half_stored_results_are_not_shown(self):
+        self.grade()
+        now = str(timezone.now().replace(tzinfo=None))
+        self.db.execute('update users set tester_active=1, tester_date=?', (now,))
+        self.assertEqual(self.feedback().json(), {'running': True})
+
+    def test_corrections_appear_when_posted(self):
+        self.grade()
+        self.db.execute("update testresults set override_score=100, note='Fair enough' where name='q2'")
+        self.assertNotIn('Fair', str(self.result()))
+        stamp = self.one()['stamp']
+        self.client.force_login(self.faculty)
+        with mock.patch.object(override_views, '_post_to_gitlab', return_value=(True, 'ok')):
+            self.client.post('/assignments/%d/overrides/1/post/' % self.assignment.pk)
+        result = self.result()
+        self.assertEqual((result['grade'], result['corrected']), ('67 / 80', True))
+        self.assertEqual([(t['name'], t['passed'], t['score'], t['reported'], t['note']) for t in result['tests']][1],
+                         ('q2', True, 100, 0, 'Fair enough'))
+        self.assertNotEqual(self.one()['stamp'], stamp)  # VS Code looks again
+        self.db.execute("update users set last_graded='2026-12-02 10:00:00', last_grade=50")
+        self.assertEqual((self.result()['grade'], self.result()['corrected']), ('50 / 80', False))
+
+    def test_group_members_get_their_own_ai_feedback(self):
+        self.grade(secondary_id='bob@example.edu', llm_guidance='for Bob')
+        self.assertEqual(self.result()['guidance'], 'for Bob')  # not on the roster under this address
+        self.db.execute('insert into users(user_id, course_id, assignment_id, repository_url, last_graded) '
+                        "values(2, ?, ?, ?, '2026-12-01 10:01:00')", (self.course.pk, self.assignment.pk, REPO))
+        self.grade(2, llm_guidance='for Alice')
+        self.assertEqual(self.result()['guidance'], 'for Alice')
+
+    def test_unpublished_results_stay_here(self):
+        self.grade()
+        for config in ({'output_method': 'canvas', 'auth_token': 'x', 'grade_publish': False}, {}):
+            self.yaml = config
+            self.assertIsNone(self.result())
+            self.assertFalse(self.one()['results'])
+        self.yaml = {'output_method': 'canvas', 'auth_token': 'x'}
+        self.assertEqual((self.result()['grade'], self.one()['results']), ('40 / 100', True))
 
     def test_feedback_of_others(self):
         theirs = AssignmentRepo.objects.create(assignment=self.assignment, student=self.bob, repository_url=REPO)
-        self.assertEqual(self.feedback({}, theirs.pk).status_code, 404)
+        self.assertEqual(self.feedback(theirs.pk).status_code, 404)
         self.assertEqual(self.call('app/feedback', {'repo': 'x'}, self.token).status_code, 422)
-        self.assertEqual(self.asked, [])
 
-    def test_the_instructors_key_stays_on_their_server(self):
-        AssignmentRepo.objects.update(repository_url='https://evil.example/c/sql-1-alice.git')
-        self.assertEqual(self.feedback({}).json(), {'issues': []})
-        self.assertEqual(self.asked, [])
-
-    def test_gitlab_down(self):
-        self.assertIn('error', self.feedback({}).json())  # KeyError stands in for any failure
+    def test_results_unavailable(self):
+        with mock.patch.object(core, 'connect_to_db', side_effect=OSError):
+            self.assertIn('error', self.feedback().json())
 
     # --- renewing the git key ---
 

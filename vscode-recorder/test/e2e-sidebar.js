@@ -1,6 +1,6 @@
 'use strict';
 // The side bar inside a real VS Code, against a running Athina and a stand-in GitLab that
-// serves /alice/hw.git, tests each push, and takes `issues` and `notes` on /ctl.
+// serves /alice/hw.git, tests each push, and posts a corrected score when the file $ATHINA_CORRECT appears.
 // The window must have a .code-workspace open, so that adding a folder does not restart it.
 const vscode = require('vscode');
 const assert = require('assert');
@@ -84,11 +84,12 @@ exports.run = async () => {
     sidebar.pages.get(item.repo).dispose();
     results.noPage = sidebar.pages.size;
 
-    const { issues } = await ctl();
-    issues[0].user_notes_count = 1;
-    await ctl({ issues, notes: { 1: [{ id: 5, body: 'Nice, now the **empty list**.', author: { id: 3, name: 'Robin Prof' }, created_at: new Date().toISOString(), system: false }] } });
-    sidebar.soon();
-    await until('the comment', () => messages.some((m) => m.startsWith('Robin Prof')));
+    results.fresh = messages.length; // one notification, although the result was stored in steps
+    fs.writeFileSync(process.env.ATHINA_CORRECT, '');
+    await until('the correction', () => messages.some((m) => m.includes('your instructor updated')));
+    await sidebar.showPage(sidebar.local.item);
+    await sleep(1500);
+    await picture('6-corrected');
 
     // The git key runs out: it is renewed without a word.
     const data = await app.sidebarAccount.load();

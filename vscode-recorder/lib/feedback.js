@@ -38,42 +38,29 @@ function folderName(text) {
   return !name || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? 'assignment' : name;
 }
 
+const NOTHING = 'none';
+
 /**
- * What is new in a repository's issues. `before` is what this returned as `seen` last
- * time; without it everything counts as already read.
+ * Is this result new? `before` is what this returned as `seen` last time; without it the
+ * student has just signed in, and what is already there is not news.
  */
-function news(before, issues) {
-  const seen = {}, items = [];
-  for (const issue of issues) {
-    const old = before?.[issue.iid];
-    const last = Math.max(0, ...issue.comments.map((c) => c.id));
-    const hash = sha256(issue.title + '\n' + issue.body);
-    seen[issue.iid] = { h: hash, c: Math.max(last, old?.c || 0) };
-    if (!before) continue;
-    // "Test in progress" is a status, not feedback; the result replaces that text.
-    if (!issue.running && old?.h !== hash) items.push({ kind: issue.grade ? 'grade' : 'issue', issue });
-    for (const comment of issue.comments) {
-      if (comment.id > (old?.c || 0) && !comment.mine) items.push({ kind: 'comment', issue, comment });
-    }
-  }
-  // Older issues that are no longer listed must not count as new if they return.
-  return { seen: { ...before, ...seen }, items };
+function news(before, result) {
+  const seen = result ? sha256(JSON.stringify(result)) : NOTHING;
+  return { seen, fresh: !!result && typeof before === 'string' && before !== seen };
 }
 
 /** One line of plain text for a notification. */
-function headline(item, name) {
-  if (item.kind === 'grade') return `${name}: ${item.issue.grade}. Your feedback is ready.`;
-  if (item.kind === 'comment') return `${item.comment.author} on ${name}: ${plain(item.comment.body)}`;
-  return `${name}: ${plain(item.issue.title.replace(/^.* — /, ''))}`;
+function headline(result, name) {
+  if (result.corrected) return `${name}: your instructor updated your result to ${result.grade}.`;
+  const { fix, passed } = checks(result);
+  return `${name}: ${result.grade}. ${!fix.length ? 'Your feedback is ready.' : `${fix.length} of ${fix.length + passed.length} checks need work.`}`;
 }
 
-const plain = (text) => {
-  const line = text.replace(/[*_`#>|]+/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
-  return line.length > 140 ? line.slice(0, 139) + '…' : line;
-};
+/** The checks of a result, those that need work first. */
+const checks = (result) => ({ fix: result.tests.filter((t) => !t.passed), passed: result.tests.filter((t) => t.passed) });
 
-/** The result to show for an assignment: the newest report. */
-const latestGrade = (issues) => issues.filter((i) => i.grade).sort((a, b) => b.iid - a.iid)[0]?.grade || null;
+/** "bash test-correctness.sh" -> "correctness" */
+const scriptName = (script) => String(script || '').trim().split(/\s+/).pop().split('/').pop().replace(/\.\w+$/, '').replace(/^tests?[-_]/, '');
 
 /** Read `git status --porcelain=v1 -z --branch`. */
 function parseStatus(text) {
@@ -106,4 +93,4 @@ function explain(output, host) {
   return { kind: 'other', text: line || 'Git stopped without an explanation.' };
 }
 
-module.exports = { parseOrigin, repoKey, safeClone, folderName, news, headline, latestGrade, parseStatus, explain };
+module.exports = { parseOrigin, repoKey, safeClone, folderName, NOTHING, news, headline, checks, scriptName, parseStatus, explain };

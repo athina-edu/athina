@@ -20,6 +20,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 
 from athina_web.accounts.models import UserProfile
 from .models import Assignment
@@ -27,6 +28,10 @@ from .models import Assignment
 from .views import (connect_to_db, _read_yaml_ids, _user_can_access_course,
                     _resolve_output_method, _get_gitlab_config,
                     _read_assignment_yaml)
+
+# assignmentdata variable + user id: the corrected scores a student has been given. The
+# overrides in testresults are the instructor's draft until they are posted.
+POSTED = 'result_posted_'
 
 
 def _total_points(assignment):
@@ -236,6 +241,14 @@ def _post_to_gitlab(assignment, repo_url, student_name, grade, rows, issue_iid=0
     return True, "Posted to GitLab."
 
 
+def _posted(rows, grade, last_graded):
+    changed = [r for r in rows if r['override_score'] is not None or r['note']]
+    return json.dumps({
+        'graded': str(last_graded), 'at': timezone.now().isoformat(), 'grade': grade,
+        # The column holds 64 KB of JSON.
+        'scores': {r['key']: [r['effective'], (r['note'] or '')[:15000 // len(changed)]] for r in changed}})
+
+
 @login_required
 def assignment_overrides_post(request, assignment_id, user_id):
     """Re-post a student's (possibly overridden) result to the configured output."""
@@ -274,9 +287,16 @@ def assignment_overrides_post(request, assignment_id, user_id):
         conn = connect_to_db()
         try:
             cur = conn.cursor()
+            who = (course_id_val, assignment_id_val, user_id)
             cur.execute("UPDATE users SET last_grade=%s WHERE course_id=%s "
-                        "AND assignment_id=%s AND user_id=%s",
-                        (grade, course_id_val, assignment_id_val, user_id))
+                        "AND assignment_id=%s AND user_id=%s", (grade,) + who)
+            # What the student sees in VS Code from now on, until the next test run.
+            cur.execute("SELECT last_graded FROM users WHERE course_id=%s "
+                        "AND assignment_id=%s AND user_id=%s", who)
+            cur.execute("INSERT INTO assignmentdata (course_id, assignment_id, variable, variable_value) "
+                        "VALUES (%s, %s, %s, %s) ON DUPLICATE KEY UPDATE variable_value = VALUES(variable_value)",
+                        (course_id_val, assignment_id_val, POSTED + str(user_id),
+                         _posted(rows, grade, cur.fetchone()[0])))
             conn.commit()
         finally:
             conn.close()

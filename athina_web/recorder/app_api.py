@@ -1,7 +1,7 @@
 """What the Athina side bar in VS Code asks for. Reachable from the whole internet.
 
-An app key shows one person their own repositories and the feedback they can already
-read in them on GitLab. It cannot change anything in Athina. Cloning and pushing go
+An app key shows one person their own repositories and their own results. It cannot
+change anything in Athina. Cloning and pushing go
 straight from VS Code to GitLab.
 """
 import hashlib
@@ -66,13 +66,13 @@ def work(request, key, body):
 
 @_signed_in
 def feedback(request, key, body):
-    """The issues and comments in one of this person's repositories."""
+    """The latest results of one of this person's repositories."""
     if type(body.get('repo')) is not int:
         raise Invalid('bad repo')
     repo = listing.repo_for(key, body['repo'])
     if repo is None:
         return _error(404, 'not one of your repositories')
-    return JsonResponse(listing.feedback(key, repo))
+    return JsonResponse(listing.feedback(repo))
 
 
 @_signed_in

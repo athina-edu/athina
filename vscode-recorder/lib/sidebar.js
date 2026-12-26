@@ -17,12 +17,14 @@ const STATUS = {
 };
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const when = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const tally = (fix, passed) => (fix.length + passed.length ? `${passed.length} of ${fix.length + passed.length} checks passed.` : 'Your work was tested.');
+const age = (result) => `${result.corrected ? 'Updated by your instructor' : 'Tested'} ${when(result.at)}`;
 
 class Sidebar {
   constructor(context, account, recorder) {
     Object.assign(this, { context, account, recorder });
     this.courses = null;         // null until the first answer
-    this.issues = new Map();     // repo -> issues
+    this.results = new Map();    // repo -> latest result, or null
     this.problem = new Map();    // repo -> why there is no feedback
     this.local = null;           // {item, cwd, status} of the open folder
     this.pages = new Map();      // repo -> open feedback page
@@ -76,7 +78,7 @@ class Sidebar {
   setSignedIn(yes) {
     this.signedIn = yes;
     vscode.commands.executeCommand('setContext', 'athina.signedIn', yes);
-    if (!yes) { this.courses = null; this.issues.clear(); this.setLocal(null); }
+    if (!yes) { this.courses = null; this.results.clear(); this.setLocal(null); }
     this.changed.fire();
   }
 
@@ -164,8 +166,13 @@ class Sidebar {
     const watched = [this.local?.item.repo, ...this.pages.keys()];
     for (const item of this.all()) {
       const state = this.memory()[item.repo];
-      if (!watched.includes(item.repo) && this.issues.has(item.repo) && state?.stamp === item.stamp) continue;
-      if (!item.issues || (item.status === 'none' && !watched.includes(item.repo))) continue;
+      if (!watched.includes(item.repo) && this.results.has(item.repo) && state?.stamp === item.stamp) continue;
+      if (!item.results) continue;
+      if (item.status === 'none' && !watched.includes(item.repo)) {
+        // Remember that there was nothing, so that the first result is news.
+        if (!state?.seen) this.remember(item.repo, { stamp: item.stamp, seen: f.NOTHING });
+        continue;
+      }
       await this.readFeedback(item);
     }
     this.draw();
@@ -194,16 +201,19 @@ class Sidebar {
     const reply = await this.account.call('feedback', { repo: item.repo });
     if (reply.error) return void this.problem.set(item.repo, reply.error);
     this.problem.delete(item.repo);
-    this.issues.set(item.repo, reply.issues);
-    const { seen, items } = f.news(this.memory()[item.repo]?.seen, reply.issues);
+    const before = this.memory()[item.repo]?.seen;
+    // Half a result may be stored by now. Keep showing the last one; the next look gets all of it.
+    if (reply.running) return void (before || this.remember(item.repo, { seen: f.NOTHING }));
+    this.results.set(item.repo, reply.result);
+    const { seen, fresh } = f.news(before, reply.result);
     this.remember(item.repo, { stamp: item.stamp, seen });
-    for (const one of items.slice(-3)) this.tell(one, item);
+    if (fresh) this.tell(reply.result, item);
   }
 
-  async tell(one, item) {
+  async tell(result, item) {
     const page = this.pages.get(item.repo);
     if (page?.visible && vscode.window.state.focused) return; // it is on the screen already
-    if (await this.ask.message(f.headline(one, item.name), 'Show feedback')) await this.guard(() => this.showPage(item));
+    if (await this.ask.message(f.headline(result, item.name), 'Show feedback')) await this.guard(() => this.showPage(item));
   }
 
   // --- the open folder --------------------------------------------------
@@ -362,7 +372,7 @@ class Sidebar {
     if (note) return new vscode.TreeItem(note);
     if (course) return Object.assign(new vscode.TreeItem(course.name, vscode.TreeItemCollapsibleState.Expanded), { id: 'c' + course.id });
     const here = this.local?.item.repo === item.repo, cloned = !!this.place(item);
-    const grade = f.latestGrade(this.issues.get(item.repo) || []);
+    const grade = this.results.get(item.repo)?.grade;
     const [icon, words] = STATUS[item.status] || STATUS.unknown;
     const due = item.due && `due ${when(item.due)}`;
     const line = new vscode.TreeItem(item.name);
@@ -400,7 +410,6 @@ class Sidebar {
   onMessage(message, item) {
     const run = { ready: () => { this.drawCurrent(); }, send: () => this.send(String(message.text || '').slice(0, 500)), pull: () => this.pull(),
       feedback: () => this.showPage(item()), get: () => this.getWork(item()), web: () => vscode.env.openExternal(vscode.Uri.parse(item().web)),
-      issue: () => { const issue = (this.issues.get(item().repo) || []).find((i) => i.iid === message.iid); if (issue && /^https?:/.test(issue.url)) vscode.env.openExternal(vscode.Uri.parse(issue.url)); },
       connect: () => this.recorder.connect(), changes: () => vscode.commands.executeCommand('workbench.view.scm') }[message.do];
     if (run) this.guard(run);
   }
@@ -422,19 +431,25 @@ ${needs ? `<p class="warn">${item.recorder.required && !item.recorder.done ? 'Yo
   }
 
   summary(item) {
-    const grade = f.latestGrade(this.issues.get(item.repo) || []);
+    const grade = this.results.get(item.repo)?.grade;
     const late = item.due && new Date(item.due) < new Date();
     return `<p class="status ${esc(item.status)}" role="status">${esc((STATUS[item.status] || STATUS.unknown)[1])}</p>
 ${grade ? `<p class="grade">${esc(grade)}</p>` : ''}${item.due ? `<p class="soft">${late ? 'Was due' : 'Due'} ${esc(when(item.due))}</p>` : ''}`;
   }
 
   brief(item) {
-    if (!item.issues) return '<p class="soft">Your results for this assignment are in Canvas.</p>';
-    const issues = (this.issues.get(item.repo) || []).filter((i) => !i.running);
-    if (!issues.length) return '<p class="soft">Nothing yet. It appears here by itself after you send your work.</p>';
-    const [first] = issues, comment = first.comments[first.comments.length - 1];
-    return `<p>${esc(first.title.replace(/^.* — /, ''))}<br><span class="soft">${esc(when(first.updated))}</span></p>
-${comment ? `<p class="quote">${esc(comment.author)}: ${esc(comment.body.slice(0, 160))}${comment.body.length > 160 ? '…' : ''}</p>` : ''}<button class="second" data-do="feedback">Read all feedback</button>`;
+    const result = this.results.get(item.repo);
+    if (!result) return `<p class="soft">${this.nothing(item)}</p>`;
+    const { fix, passed } = f.checks(result);
+    return `<p>${tally(fix, passed)}<br><span class="soft">${esc(age(result))}</span></p>
+${fix.length ? `<p>Needs work:</p><ul class="files">${fix.slice(0, 4).map((t) => `<li>${esc(t.name)}</li>`).join('')}${fix.length > 4 ? `<li class="soft">and ${fix.length - 4} more</li>` : ''}</ul>` : ''}<button class="second" data-do="feedback">Read all feedback</button>`;
+  }
+
+  /** Why there is no result to show. */
+  nothing(item) {
+    if (!item.results) return 'Your instructor gives out the results for this assignment in another way.';
+    if (item.status === 'unknown' || (item.status === 'graded' && !this.results.has(item.repo))) return 'Loading…';
+    return 'Nothing yet. Your results appear here by themselves after you send your work.';
   }
 
   // --- the feedback page ------------------------------------------------
@@ -456,21 +471,29 @@ ${comment ? `<p class="quote">${esc(comment.author)}: ${esc(comment.body.slice(0
   async drawPage(repo) {
     const page = this.pages.get(repo), item = this.all().find((w) => w.repo === repo);
     if (!page || !item) return;
-    const issues = this.issues.get(repo);
-    const markdown = (text) => vscode.commands.executeCommand('markdown.api.render', text).then((html) => `<div class="md">${html}</div>`);
-    const show = async (issue) => `<article><h2>${esc(issue.title.replace(/^.* — /, ''))}${issue.open ? '' : ' <span class="soft">(closed)</span>'}</h2>
-<p class="soft">${esc(when(issue.updated))}</p>${await markdown(issue.body.replace(/^## (?:Grade Report|Not graded).*\n+/, ''))}
-${(await Promise.all(issue.comments.map(async (c) => `<section class="comment"><p><strong>${esc(c.author)}</strong> <span class="soft">${esc(when(c.at))}</span></p>${await markdown(c.body)}</section>`))).join('')}
-<button class="second" data-do="issue" data-iid="${issue.iid}">Reply on GitLab</button></article>`;
-    const cloned = this.place(item), here = this.local?.item.repo === repo;
-    const [first, ...older] = issues || [];
+    const result = this.results.get(repo), cloned = this.place(item), here = this.local?.item.repo === repo;
     const html = `<header><p class="soft">${esc(item.course)}</p><h1>${esc(item.name)}</h1>${this.summary(item)}
 <p>${here ? '' : `<button data-do="get">${cloned ? 'Open this assignment' : 'Get this assignment'}</button> `}<button class="second" data-do="web">See it on GitLab</button></p></header>
 ${this.offline ? `<p class="warn">${esc(this.offline)}</p>` : ''}${this.problem.has(repo) ? `<p class="warn">${esc(this.problem.get(repo))}</p>` : ''}
-${!item.issues ? '<p>Your results for this assignment are in Canvas.</p>' : first ? await show(first)
-      : issues ? '<p>No feedback yet. It appears here by itself after you send your work.</p>' : '<p>Loading…</p>'}
-${older.length ? `<details><summary>Earlier feedback (${older.length})</summary>${(await Promise.all(older.map(show))).join('')}</details>` : ''}`;
+${result ? await this.report(result) : `<p>${this.nothing(item)}</p>`}`;
     if (this.pages.get(repo) === page) page.webview.postMessage({ parts: { page: html } });
+  }
+
+  async report(result) {
+    const { fix, passed } = f.checks(result);
+    const several = new Set(result.tests.map((t) => t.script)).size > 1;
+    const row = (t) => {
+      const facts = [several && f.scriptName(t.script), t.score > 0 && t.score < 100 && `${t.score}%`,
+        t.score !== t.reported && `changed by your instructor, was ${t.reported}%`].filter(Boolean).join(' · ');
+      return `<li class="${t.passed ? 'ok' : 'bad'}"><strong>${esc(t.name)}</strong>${facts ? ` <span class="soft">${esc(facts)}</span>` : ''}
+${t.detail.trim() ? (t.detail.trim().includes('\n') ? `<pre>${esc(t.detail.trim())}</pre>` : `<div class="detail">${esc(t.detail.trim())}</div>`) : ''}${t.note ? `<p class="quote">Your instructor: ${esc(t.note)}</p>` : ''}</li>`;
+    };
+    const list = (title, tests) => (tests.length ? `<h2>${title} (${tests.length})</h2><ul class="checks">${tests.map(row).join('')}</ul>` : '');
+    const guidance = result.guidance.trim() && await vscode.commands.executeCommand('markdown.api.render', result.guidance);
+    return `<section><p>${tally(fix, passed)} <span class="soft">${esc(age(result))}</span></p>
+${list('Needs work', fix)}${list('Passed', passed)}
+${guidance ? `<h2>AI feedback</h2><p class="soft">Written by an AI, which can be wrong. Check it against your own understanding.</p><div class="md">${guidance}</div>` : ''}
+${result.output.trim() ? `<details><summary>Full test output</summary><pre>${esc(result.output.trim())}</pre></details>` : ''}</section>`;
   }
 }
 
@@ -491,7 +514,9 @@ button{font:inherit;padding:.45em 1em;margin:.5em 0;border:1px solid var(--vscod
 button:hover{background:var(--vscode-button-hoverBackground)}#send{width:100%}button:disabled{opacity:.6;cursor:default}
 .second{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}.second:hover{background:var(--vscode-button-secondaryHoverBackground)}
 :focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:2px}
-article{border-top:1px solid var(--vscode-widget-border,var(--vscode-descriptionForeground));margin-top:1.4em;padding-top:.4em}.comment{margin:1em 0;padding-left:.9em;border-left:3px solid var(--vscode-textBlockQuote-border)}
+.checks{list-style:none;padding:0;margin:.3em 0}.checks li{padding:.5em 0 .5em 1.7em;position:relative;border-top:1px solid var(--vscode-widget-border,transparent)}
+.checks li::before{position:absolute;left:.2em;font-weight:700}.bad::before{content:'✗' / 'Needs work:';color:var(--vscode-testing-iconFailed,var(--vscode-errorForeground))}.ok::before{content:'✓' / 'Passed:';color:var(--vscode-testing-iconPassed,var(--vscode-foreground))}
+.detail{font-family:var(--vscode-editor-font-family);margin-top:.15em}
 pre{overflow-x:auto;padding:.8em;background:var(--vscode-textCodeBlock-background)}code{font-family:var(--vscode-editor-font-family)}
 .md button,.md input,.md select,.md textarea,.md iframe{display:none}.md table{border-collapse:collapse}.md th,.md td{border:1px solid var(--vscode-widget-border,var(--vscode-descriptionForeground));padding:.3em .7em;text-align:left}summary{cursor:pointer;margin-top:1.4em}
 </style></head><body>${body}
@@ -500,7 +525,7 @@ const api = acquireVsCodeApi(), text = document.getElementById('m'), send = docu
 if (text) { text.value = api.getState()?.text || ''; text.oninput = () => api.setState({ text: text.value }); }
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button[data-do]');
-  if (button && !button.closest('.md')) api.postMessage({ do: button.dataset.do, iid: +button.dataset.iid || 0, text: text?.value });
+  if (button && !button.closest('.md')) api.postMessage({ do: button.dataset.do, text: text?.value });
 });
 addEventListener('message', ({ data }) => {
   for (const [id, html] of Object.entries(data.parts || {})) {

@@ -25,19 +25,20 @@ test('repository addresses', () => {
   assert.deepStrictEqual(['../..', 'CSCI 330: SQL?', 'con', 'a/b'].map(f.folderName), ['-', 'CSCI 330- SQL-', 'assignment', 'a-b']);
 });
 
-const issue = (iid, fields) => ({ iid, title: 'A — Grade Report', body: 'x', running: false, grade: null, comments: [], ...fields });
-test('news: only what was not there before', () => {
-  const comment = { id: 5, author: 'Robin', body: 'Look at **q2**', mine: false };
-  let { seen, items } = f.news(undefined, [issue(1, { comments: [comment] })]);
-  assert.deepStrictEqual(items, []); // the first look is not news
-  const step = (...issues) => { const r = f.news(seen, issues); seen = r.seen; return r.items.map((i) => f.headline(i, 'SQL 1')); };
-  assert.deepStrictEqual(step(issue(1, { comments: [comment] })), []);
-  assert.deepStrictEqual(step(issue(2, { body: '## ⏳', running: true }), issue(1, { comments: [comment] })), []);
-  assert.deepStrictEqual(step(issue(2, { grade: '61 / 100', body: 'done' })), ['SQL 1: 61 / 100. Your feedback is ready.']);
-  assert.deepStrictEqual(step(issue(2, { grade: '61 / 100', body: 'done' }), issue(1, { comments: [comment] })), []); // 1 came back
-  assert.deepStrictEqual(step(issue(1, { comments: [comment, { ...comment, id: 6 }, { ...comment, id: 7, mine: true }] })), ['Robin on SQL 1: Look at q2']);
-  assert.deepStrictEqual(step(issue(3, { title: 'A — Not graded: the coding recorder is required' })), ['SQL 1: Not graded: the coding recorder is required']);
-  assert.strictEqual(f.latestGrade([issue(4, { grade: '1 / 2' }), issue(9), issue(6, { grade: '2 / 2' })]), '2 / 2');
+const result = (grade, passed, more) => ({ grade, at: 'x', corrected: false, guidance: '', output: '', ...more,
+  tests: passed.map((p, n) => ({ name: 'q' + n, script: 'bash tests/test-correctness.sh', passed: p })) });
+test('news: only results that were not there before', () => {
+  let { seen, fresh } = f.news(undefined, result('61 / 100', [true, false]));
+  assert.strictEqual(fresh, false); // just signed in
+  const step = (r) => { const n = f.news(seen, r); seen = n.seen; return n.fresh && f.headline(r, 'SQL 1'); };
+  assert.strictEqual(step(result('61 / 100', [true, false])), false);
+  assert.strictEqual(step(result('61 / 100', [true, false], { at: 'y' })), 'SQL 1: 61 / 100. 1 of 2 checks need work.'); // tested again
+  assert.strictEqual(step(result('90 / 100', [true], { corrected: true })), 'SQL 1: your instructor updated your result to 90 / 100.');
+  assert.strictEqual(step(null), false);
+  assert.strictEqual(seen, f.NOTHING);
+  assert.strictEqual(step(result('100 / 100', [true])), 'SQL 1: 100 / 100. Your feedback is ready.'); // the first one ever
+  assert.strictEqual(f.news({ 4: { h: 'x', c: 0 } }, result('1 / 1', [])).fresh, false); // what version 0.2 remembered
+  assert.deepStrictEqual(['bash test-correctness.sh', 'python3 /x/tests_style.py', '', null].map(f.scriptName), ['correctness', 'style', '', '']);
 });
 
 test('git failures in plain words', () => {

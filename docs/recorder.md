@@ -32,11 +32,13 @@ shows status and feedback, and Git asks students for their own credentials.
 - GitLab's keys for cloning and pushing go to VS Code's secret storage. Athina passes them on, encrypted
   for the few minutes in between, and renews them on request because that takes the application's secret.
   GitLab cannot limit `write_repository` to a course; the sign-in page says so.
-- Feedback is read from the repository's GitLab issues with the instructor's token, so students need the
-  VPN only to sign in, clone and push. Internal comments are left out, and confidential issues too unless
-  the student is at least a Reporter. Grades that exist only in Athina's database are not shown.
+- Results come from Athina's grading database: grade, each check, AI feedback and the full test output of
+  the latest run. GitLab is not involved, so students need the VPN only to sign in, clone and push. Athina
+  still posts results to GitLab issues or Canvas; comments written there are not shown in VS Code.
+- Scores and notes an instructor changes appear once they are posted. The next test run replaces them.
+- With Canvas output and `grade_publish: false`, VS Code shows no results either.
 - VS Code asks every 4 seconds while work is being tested, every 15 while the side bar is in view, and
-  otherwise every 1 to 5 minutes. Answers from GitLab are reused for 6 seconds.
+  otherwise every 1 to 5 minutes.
 - **Disconnect** on a student's Coding process page also ends their side bar access.
 
 ## Requiring a recording for a grade

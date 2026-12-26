@@ -32,8 +32,11 @@ class GradingDb:
         cursor = self.db.cursor()
         run = cursor.execute
         outer = mock.Mock(fetchone=cursor.fetchone, fetchall=cursor.fetchall)
-        outer.execute = lambda sql, args=(): run(
-            re.sub(r'ON DUPLICATE.*', '', sql).replace('INSERT', 'INSERT OR REPLACE').replace('%s', '?'), args)
+
+        def execute(sql, args=()):
+            run(re.sub(r'ON DUPLICATE.*', '', sql).replace('INSERT', 'INSERT OR REPLACE').replace('%s', '?'), args)
+            outer.description = cursor.description
+        outer.execute = execute
         return outer
 
     def commit(self):

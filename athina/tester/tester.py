@@ -96,8 +96,8 @@ class Tester:
         clipped = self._clip_report(report, max_report_size)
         try:
             user_object.last_report = clipped
-            if llm_guidance:
-                user_object.llm_guidance = llm_guidance
+            # Also when there is none: advice about an older version would mislead.
+            user_object.llm_guidance = llm_guidance or ""
             user_object.save()
             return
         except Exception as e:

@@ -1,35 +1,30 @@
 """A student's own repositories, grading status and feedback, for the VS Code side bar.
 
-Feedback is read from GitLab, not from the grading database: what stands in an issue is
-exactly what the student has been given. The database may hold a grade that an instructor
-has not posted yet. Only the *status* comes from there.
+All of it comes from the grading database, so reading feedback needs neither GitLab nor
+Canvas. Students see what the engine reported. Scores an instructor corrects appear once
+they are posted (see POSTED in assignments/override_views.py), not while being edited.
 """
 import functools
 import json
 import logging
 import os
-import re
 import zipfile
 from datetime import timedelta
 
-import requests
 from django.conf import settings
-from django.core.cache import cache
 from django.utils import timezone
 
-from athina_web.accounts.models import UserProfile
 from athina_web.assignments.models import AssignmentRepo
+from athina_web.assignments.override_views import POSTED, _total_points
 
 from .gate import HELD
 from .models import Exemption, RecorderSettings, Session
 
 EXTENSION_FILE = 'athinaweb/athina-recorder.vsix'
 log = logging.getLogger('athina_web.recorder')
-ISSUES, COMMENTS, THREADS, TEXT = 10, 20, 5, 60000
-# Several windows, and a whole group, ask about the same repository.
-FRESH, FAILED = 6, 20
-REPORTER = 20
-_GRADE = re.compile(r'^\| \*\*Grade\*\* \| (-?[\d.]+ / [\d.]+) \|', re.M)
+CHECKS, DETAIL, TEXT = 300, 2000, 60000
+_COLUMNS = ('course_id, assignment_id, user_id, repository_url, commit_date, last_graded, '
+            'force_test, webhook_event, tester_active, tester_date')
 
 
 @functools.lru_cache
@@ -77,7 +72,7 @@ def courses(key):
         found.setdefault(course.pk, {'id': course.pk, 'name': course.name, 'work': []})['work'].append({
             'repo': repo.pk, 'name': assignment.name, 'web': web, 'clone': clone,
             'open': assignment.active, **states.get(repo.pk, {'status': 'unknown', 'due': None, 'stamp': ''}),
-            'issues': assignment.output_method == 'gitlab_issues',
+            'results': shares_results(assignment),
             'recorder': {'setup': config.setup_url, 'required': config.required,
                          'done': (assignment.pk, repo.student_id) in recorded} if on else None})
     return list(found.values())
@@ -97,15 +92,13 @@ def _states(repos):
             where = '(' + ' OR '.join(['(course_id = %s AND assignment_id = %s)'] * len(pairs)) + ')'
             flat = [i for pair in pairs for i in pair]
             urls = sorted({r.repository_url for r in repos})
-            cur.execute('SELECT course_id, assignment_id, user_id, repository_url, commit_date, last_graded, '
-                        'force_test, webhook_event, tester_active, tester_date, gitlab_issue_iid FROM users WHERE '
-                        + where + ' AND repository_url IN (' + ', '.join(['%s'] * len(urls)) + ')', flat + urls)
+            cur.execute('SELECT ' + _COLUMNS + ' FROM users WHERE ' + where + ' AND repository_url IN (' + ', '.join(['%s'] * len(urls)) + ')', flat + urls)
             rows = {}
             for row in cur.fetchall():
                 rows.setdefault((str(row[0]), str(row[1]), row[3]), []).append(row)
             cur.execute("SELECT course_id, assignment_id, variable, variable_value FROM assignmentdata WHERE "
-                        "(variable = 'due_date' OR SUBSTR(variable, 1, %s) = %s) AND " + where,
-                        [len(HELD), HELD] + flat)
+                        "(variable = 'due_date' OR SUBSTR(variable, 1, %s) = %s OR SUBSTR(variable, 1, %s) = %s) "
+                        "AND " + where, [len(HELD), HELD, len(POSTED), POSTED] + flat)
             extra = {(str(c), str(a), name): value for c, a, name, value in cur.fetchall()}
         finally:
             conn.close()
@@ -124,8 +117,19 @@ def _states(repos):
         status = _status(mine, held, core._sentinel_to_none)
         result[repo.pk] = {
             'status': status, 'due': due.isoformat() if due else None,
-            'stamp': '%s %s' % (status, max([str(row[5]) for row in mine], default=''))}
+            'stamp': ' '.join([status, max([str(row[5]) for row in mine], default='')] + [
+                str(json.loads(extra[name])['at']) for name in
+                (pair + (POSTED + str(row[2]),) for row in mine) if name in extra])}
     return result
+
+
+def shares_results(assignment):
+    """May students see results? The rule the engine follows when it posts them. Without a
+    readable athina.yaml we cannot know, so the answer is no."""
+    from athina_web.assignments import views as core
+    config = core._read_assignment_yaml(assignment)
+    return bool(config) and (core._resolve_output_method(assignment) == 'gitlab_issues'
+                             or bool(config.get('grade_publish', True)))
 
 
 def _status(rows, held, clean):
@@ -145,68 +149,59 @@ def _status(rows, held, clean):
 
 # --- feedback --------------------------------------------------------------
 
-def feedback(key, repo):
-    name = 'vscode-feedback:%s:%s' % (key.gitlab_user_id, repo.pk)
-    found = cache.get(name)
-    if found is None:
-        try:
-            found = _read_issues(key, repo)
-        except (requests.RequestException, ValueError, KeyError, TypeError) as error:
-            log.warning('Could not read feedback of repository %s: %s', repo.pk, type(error).__name__)
-            found = {'error': 'Athina could not read the feedback from GitLab. It will try again.'}
-        cache.set(name, found, FAILED if 'error' in found else FRESH)
-    return found
+def feedback(repo):
+    """{'result': the latest tested version, or None}, or {'running': True} while testing."""
+    if not shares_results(repo.assignment):
+        return {'result': None}
+    try:
+        return _read_result(repo)
+    except Exception as error:
+        log.warning('Could not read the results of repository %s: %s', repo.pk, error)
+        return {'error': 'Athina could not read your results just now. It will try again.'}
 
 
-def _read_issues(key, repo):
-    from athina_web.assignments.override_views import _gitlab_project_path
-    from athina_web.assignments.views import _get_gitlab_config
-    host, project = _gitlab_project_path(repo.repository_url)
-    server, secret = _get_gitlab_config(repo.assignment.course)
-    server = re.sub(r'^https?://', '', server or '').strip('/ ')
-    # The instructor's key goes to the instructor's own GitLab server or nowhere.
-    if not project or not secret or host.lower() != server.lower() or host.lower() != key.gitlab_host.lower():
-        return {'issues': []}
-
-    def get(path, **params):
-        reply = requests.get('https://%s/api/v4/projects/%s%s' % (host, project, path), params=params,
-                             headers={'PRIVATE-TOKEN': secret}, timeout=6, allow_redirects=False)
-        if reply.status_code == 404 and path.startswith('/members'):
-            return {}
-        if reply.status_code != 200:
-            raise ValueError('HTTP %s' % reply.status_code)
-        return reply.json()
-
-    issues = get('/issues', order_by='updated_at', sort='desc', per_page=ISSUES)
-    # We look with the instructor's eyes. GitLab shows confidential issues only from
-    # Reporter upwards, so ask what this student may see.
-    if any(issue.get('confidential') for issue in issues) and \
-            (get('/members/all/%d' % key.gitlab_user_id).get('access_level') or 0) < REPORTER:
-        issues = [issue for issue in issues if not issue.get('confidential')]
-    # Athina posts from the instructor's account. An instructor who tries this out as a
-    # student still wants to hear about those comments.
-    staff = UserProfile.objects.filter(user_id=repo.assignment.course.owner,
-                                       gitlab_username__iexact=key.gitlab_username).exists()
-    me, result, threads = None if staff else key.gitlab_user_id, [], 0
-    for issue in issues:
-        comments = []
-        if issue.get('user_notes_count') and threads < THREADS:
-            threads += 1
-            comments = [_comment(note, me) for note in get(
-                '/issues/%d/notes' % issue['iid'], sort='desc', order_by='created_at', per_page=COMMENTS)
-                if not note.get('system') and not note.get('internal') and not note.get('confidential')]
-        body = (issue.get('description') or '')[:TEXT]
-        grade = _GRADE.search(body)
-        result.append({
-            'iid': issue['iid'], 'title': issue['title'], 'body': body, 'url': issue['web_url'],
-            'open': issue['state'] == 'opened', 'created': issue['created_at'], 'updated': issue['updated_at'],
-            'running': body.startswith('## \u23f3'), 'grade': grade.group(1) if grade else None,
-            'comments': comments[::-1]})
-    return {'issues': result}
-
-
-def _comment(note, me):
-    author = note.get('author') or {}
-    return {'id': note['id'], 'author': author.get('name') or author.get('username') or '',
-            'mine': me is not None and author.get('id') == me, 'at': note['created_at'],
-            'body': (note.get('body') or '')[:TEXT]}
+def _read_result(repo):
+    from athina_web.assignments import views as core
+    pair = tuple(str(i) for i in core._read_yaml_ids(repo.assignment))
+    conn = core.connect_to_db()
+    try:
+        cur = conn.cursor()
+        cur.execute('SELECT ' + _COLUMNS + ', secondary_id, last_grade, last_report, llm_guidance FROM users '
+                    'WHERE course_id = %s AND assignment_id = %s AND repository_url = %s',
+                    pair + (repo.repository_url,))
+        rows = cur.fetchall()
+        # The engine stores a result in several steps, so half of a new one may be there.
+        if _status(rows, False, core._sentinel_to_none) == 'testing':
+            return {'running': True}
+        rows = [row for row in rows if core._sentinel_to_none(row[5]) and row[11] is not None]
+        # Everyone in a group gets the same tests, but the AI feedback is personal.
+        email = repo.student.email.lower()
+        row = next((r for r in rows if (r[10] or '').lower() == email), rows[0] if rows else None)
+        if row is None:
+            return {'result': None}
+        graded, grade, report, guidance = row[5], row[11], row[12], row[13]
+        cur.execute('SELECT `key`, script, name, score, passed, detail FROM testresults WHERE course_id = %s '
+                    'AND assignment_id = %s AND user_id = %s ORDER BY script, `key`', pair + (row[2],))
+        checks = cur.fetchall()
+        cur.execute('SELECT variable_value FROM assignmentdata WHERE course_id = %s AND assignment_id = %s '
+                    'AND variable = %s', pair + (POSTED + str(row[2]),))
+        posted = json.loads((cur.fetchone() or ['null'])[0])
+    finally:
+        conn.close()
+    # A later run replaces whatever was posted about an earlier one.
+    if not posted or posted['graded'] != str(graded):
+        posted = None
+    changes = posted['scores'] if posted else {}
+    tests = []
+    for key, script, name, score, passed, detail in checks[:CHECKS]:
+        now, note = changes.get(key, (score, ''))
+        tests.append({
+            'name': name or key, 'script': script, 'score': round(now, 1), 'reported': round(score, 1),
+            'passed': bool(passed) if passed is not None and now == score else now >= 100,
+            'detail': (detail or '')[:DETAIL], 'note': note})
+    if isinstance(report, bytes):
+        report = report.decode('utf-8', 'replace')
+    return {'result': {
+        'grade': '%s / %s' % (posted['grade'] if posted else grade, _total_points(repo.assignment)),
+        'at': posted['at'] if posted else graded.isoformat() + '+00:00', 'corrected': bool(posted),
+        'tests': tests, 'guidance': (guidance or '')[:TEXT], 'output': (report or '')[:TEXT]}}

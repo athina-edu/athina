@@ -2,7 +2,7 @@
   "name": "athina-recorder",
   "displayName": "Athina",
   "description": "Your Athina assignments in VS Code: get them, send in your work, read feedback as it arrives, and record how your code is written when an assignment asks for it.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "athina-edu",
   "license": "MIT",
   "repository": {

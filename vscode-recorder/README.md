@@ -4,7 +4,7 @@ Your course's assignments in VS Code.
 
 - **Get your assignments.** The Athina side bar lists your repositories by course. One click gets one.
 - **Send in your work.** *Commit and push* saves, commits and pushes in one step.
-- **Read your feedback.** Test results and comments appear by themselves, with a notification.
+- **Read your feedback.** Your grade, every check and the AI feedback appear by themselves, with a notification.
 
 Choose the Athina icon, then **Sign in with GitLab**. Your GitLab key is kept in your computer's
 keychain and is only ever sent to your course's GitLab server, and to Athina when it has to be renewed.
