@@ -17,22 +17,23 @@
 [![Lines of Code](https://sonarcloud.io/api/project_badges/measure?project=athina-edu_athina&metric=ncloc)](https://sonarcloud.io/summary/new_code?id=athina-edu_athina)
 [![Technical Debt](https://sonarcloud.io/api/project_badges/measure?project=athina-edu_athina&metric=sqale_index)](https://sonarcloud.io/summary/new_code?id=athina-edu_athina)
 
-Athina is an automated grading platform for programming assignments. It includes a CLI grading engine and a built-in web dashboard for managing courses, assignments, and students.
+Athina tests programming assignments every time a student pushes code, and gives them feedback while they can still use it. Instructors manage courses, assignments, quizzes and grades in a web dashboard. Students can do everything from VS Code.
+
+![Dashboard with two courses, showing due dates, grading progress and open quizzes](docs/img/dashboard.png)
 
 Need plug-and-play assignments and tests? Check out [Athina Assignments](https://github.com/athina-edu/athina-assignments).
 
 ## Quick Start
 
-### Docker Compose (Recommended)
+### One-Click Install (Recommended)
+
+The [athina-one-click-run](https://github.com/athina-edu/athina-one-click-run) bundle sets up the dashboard, grader, MySQL and nginx with SSL.
 
 ```bash
-git clone https://github.com/athina-edu/athina.git
-cd athina
-docker compose up
+git clone https://github.com/athina-edu/athina-one-click-run.git
+cd athina-one-click-run
+sudo ./run.sh
 ```
-
-- **Web dashboard**: http://localhost:8000
-- **Grading engine**: runs automatically, polling the web API
 
 ### From Source
 
@@ -54,15 +55,39 @@ python manage.py runserver 0.0.0.0:8000
 athina-cli --json http://localhost:8000/assignments/api/ -s -v
 ```
 
-### One-Click Install (Production)
+The dashboard starts with development settings and SQLite. The grading daemon also needs Docker and a MySQL database (see [Environment Variables](#environment-variables)).
 
-Uses the [athina-one-click-run](https://github.com/athina-edu/athina-one-click-run) bundle for a full production deployment with nginx, MySQL, and SSL.
+## A Quick Tour
 
-```bash
-git clone https://github.com/athina-edu/athina-one-click-run.git
-cd athina-one-click-run
-sudo ./run.sh
-```
+All names and results in these pictures are made up.
+
+### Grades
+
+Every student's status, grade, similarity and AI feedback in one place.
+
+![Grades of one assignment, with status, similarity and links to each student's report](docs/img/grades.png)
+
+If a test got it wrong, change that one score, add a note, and post the result again.
+
+![Adjusting the score of a single test, with a note to the student](docs/img/adjust.png)
+
+### Athina for VS Code
+
+Students sign in with GitLab, get their assignments, commit and push with one button, and see their results as soon as testing finishes. They download the extension from your own Athina at `/recorder/connect/`. See [docs/recorder.md](docs/recorder.md#the-side-bar-assignments-sending-work-feedback).
+
+![Test results and AI feedback inside VS Code](docs/img/vscode.png)
+
+### Quizzes and exams
+
+Auto-graded questions with a time limit. Every monitoring feature is optional, and students see what is on before they start. See [docs/exams.md](docs/exams.md).
+
+![Quiz settings with optional monitoring features](docs/img/quiz.png)
+
+### Coding process (beta)
+
+For assignments where you turn it on, the VS Code extension records how code is written, so you can replay it. Flags are reasons for a conversation, not verdicts, and never change a grade by themselves. Students are told what is recorded and must agree first. It records only the assignment's folder, not the screen, the browser or which extensions a student uses. See [docs/recorder.md](docs/recorder.md).
+
+![Replay of a recorded session, with a flag for pasted code](docs/img/recorder.png)
 
 ## Architecture
 
@@ -104,6 +129,9 @@ graph LR
 - **Multi-language testing** — C, C++, Bash, Java, Python, Ruby, R, and more
 - **Docker sandboxing** — student code runs in isolated containers with configurable limits
 - **AI-powered feedback** — LLM integration via any OpenAI-compatible endpoint (GPT-4, Claude, MiMo, etc.)
+- **Athina for VS Code** — get assignments, push work and read results without leaving the editor
+- **Quizzes and exams** — auto-graded, with optional monitoring
+- **Coding process recorder (beta)** — optional replay of how code was written; can be required for a grade
 - **GitLab Issues output** — grades posted as issues in each student's own repository
 - **Canvas LMS integration** — submit grades and comments directly to Canvas
 - **Plagiarism detection** — built-in copydetect with similarity scoring
@@ -125,7 +153,8 @@ graph LR
    line** of a script's stdout is its score (0–100).
 4. Scores are combined using `test_weights` and scaled by `total_points`.
 5. An LLM (if enabled) writes feedback, and the grade plus report are submitted to
-   the configured output: a GitLab issue in the student's repo, or Canvas.
+   the configured output: a GitLab issue in the student's repo, or Canvas. Students
+   who use the VS Code extension also see the result there.
 
 ### Reporting individual tests
 
@@ -160,7 +189,7 @@ test with its score, pass/fail state and detail, and lets faculty or TAs:
 
 - override an individual test's score (cleared to fall back to the reported value),
 - add a note that is shown with that test,
-- save, recomputing the weighted grade, and
+- save, recomputing the weighted grade (the student is not told yet), and
 - **re-post** the result to the student through the assignment's output method
   (updates the existing GitLab issue when one exists).
 
@@ -209,7 +238,7 @@ Set credentials in the web dashboard (Profile page):
 - **LLM API** — OpenAI-compatible endpoint for AI feedback
 - **Output mode** — Canvas or GitLab Issues (per assignment)
 
-Credentials are stored in `.env` files in each assignment directory, written automatically by the web app.
+Credentials are stored in the dashboard's database, and written to a `.env` file in each assignment directory for the grader.
 
 ### Environment Variables
 
@@ -266,7 +295,9 @@ athina-cli --config /path/to/config/ --verbose
 
 The web dashboard (`athina_web`) provides:
 
-- **Course management** — create courses, enroll students via email or bulk import
+- **Course management** — create courses with an end date, enroll students via email or bulk import
+- **Quizzes and exams** — write questions, choose monitoring, review attempts, download grades
+- **Coding process** — flags and replay for assignments that use the recorder
 - **Assignment management** — create from Git template repos, configure grading options
 - **Due dates** — set a per-assignment deadline; stored as UTC, entered in your timezone
 - **Student view** — grades, test reports, plagiarism reports per student, the commit that was graded, and the repo link
@@ -331,14 +362,17 @@ athina/
 ├── athina_web/              # Django web dashboard
 │   ├── accounts/            # Users, roles, profile (credentials, timezone)
 │   ├── assignments/         # Courses/assignments, reports, score overrides
+│   ├── exams/               # Quizzes and exams
+│   ├── recorder/            # VS Code sign-in, results and coding process
 │   ├── filemanager/         # In-browser file browser
 │   ├── templates/           # HTML templates
 │   └── static/              # CSS, JS
+├── vscode-recorder/         # Athina extension for VS Code
+├── docs/                    # Guides for exams and the VS Code extension
 ├── tests/                   # Test suite
 ├── config-examples/         # Example configs and test scripts
 ├── Dockerfile               # CLI image
 ├── Dockerfile.web           # Web dashboard image
-├── docker-compose.yml       # Development compose
 ├── setup.py                 # Package definition
 └── manage.py                # Django management
 ```
@@ -349,6 +383,7 @@ athina/
 - **Network isolation** — containers have configurable network access
 - **Memory limits** — prevents resource exhaustion
 - **Test timeouts** — kills infinite loops after configurable period
+- **Keep secrets out of Git** — `athina_web/settings_secret.py` in this repository holds development values only. Never commit real ones; in production, mount your own file over it
 - **Credential isolation** — Git/LLM tokens stored in `.env` files, never in student-accessible paths
 - **Git domain restriction** — authentication only under configured domain
 
