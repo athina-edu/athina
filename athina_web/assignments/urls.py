@@ -11,6 +11,10 @@ urlpatterns = [
     path('courses/<int:course_id>/', views.course_detail, name='course_detail'),
     path('courses/<int:course_id>/edit/', views.course_create, name='course_edit'),
     path('courses/<int:course_id>/delete/', views.course_delete, name='course_delete'),
+    # End of term
+    path('courses/<int:course_id>/archive/', views.course_archive, name='course_archive'),
+    path('courses/<int:course_id>/reopen/', views.course_reopen, name='course_reopen'),
+    path('courses/<int:course_id>/copy/', views.course_copy, name='course_copy'),
     # Student management within a course
     path('courses/<int:course_id>/students/', views.student_list, name='student_list'),
     path('courses/<int:course_id>/students/add/', views.student_add, name='student_add'),

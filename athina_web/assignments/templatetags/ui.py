@@ -71,8 +71,9 @@ def side_nav(context):
     place = ('users' if path.startswith('/accounts/users/') else
              'profile' if path == reverse('accounts:profile') else
              'dashboard' if path == reverse('assignments:assignments') else '')
+    shown = _get_visible_courses(user).order_by('name')
     return {'request': request, 'user': user, 'csrf_token': context.get('csrf_token'),
-            'courses': _get_visible_courses(user).order_by('name'), 'course': course,
+            'courses': [c for c in shown if not c.archived_at or c == course], 'course': course,
             'work': work, 'item': item, 'place': place,
             'can_see_users': _user_can_manage_courses(user)}
 
@@ -93,7 +94,8 @@ def assignment_header(context, assignment, here=''):
         tabs += [_tab('process', 'Coding process', 'recorder:panel', assignment_id=pk)]
     tabs += [_tab('files', 'Files', 'filemanager:index', inner_path=assignment.name),
              _tab('log', 'Log', 'assignments:assignment_log', assignment_id=pk)]
-    if _user_can_manage_courses(user) and (user.is_superuser or assignment.owner == user.id):
+    if _user_can_manage_courses(user) and (user.is_superuser or assignment.owner == user.id) \
+            and not (assignment.course and assignment.course.archived_at):
         tabs += [_tab('settings', 'Settings', 'assignments:assignment_edit', assignment_id=pk)]
     return {'name': assignment.name, 'course': assignment.course, 'tabs': tabs, 'here': here,
             'label': 'Assignment', 'state': '' if assignment.active else 'Inactive'}
@@ -106,7 +108,8 @@ def course_header(context, course, here=''):
             _tab('students', 'Students', 'assignments:student_list', course_id=course.pk)]
     if _user_can_manage_students(context['request'].user, course):
         tabs += [_tab('settings', 'Settings', 'assignments:course_edit', course_id=course.pk)]
-    return {'name': course.name, 'tabs': tabs, 'here': here, 'label': 'Course'}
+    return {'name': course.name, 'tabs': tabs, 'here': here, 'label': 'Course',
+            'state': 'Archived' if course.archived_at else ''}
 
 
 @register.inclusion_tag('ui/header.html', takes_context=True)

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head-row">
     <h1>Dashboard</h1>
-    {% if can_manage and courses %}<div class="actions">
+    {% if can_manage and courses or can_manage and archived %}<div class="actions">
         <a class="btn btn-outline-secondary" href="{% url 'assignments:course_create' %}">{% icon 'plus' %}New course</a>
         <a class="btn btn-primary" href="{% url 'assignments:create_assignment' %}">{% icon 'plus' %}New assignment</a>
     </div>{% endif %}
@@ -37,7 +37,16 @@
     {% include 'assignments/_assignment_table.html' with assignments=unassigned exams=None %}
 </section>
 {% endif %}
-{% if not courses and not unassigned %}
+{% if archived %}
+<section class="section" aria-labelledby="archived">
+    <h2 id="archived">Archived courses</h2>
+    <ul>{% for course in archived %}
+        <li><a href="{% url 'assignments:course_detail' course_id=course.pk %}">{{ course.name }}</a>:
+            {% if course.student_data_deleted_on %}student data deleted{% else %}{{ course.student_count }} student{{ course.student_count|pluralize }}, deletion {% if course.deletion_overdue %}was due{% else %}on{% endif %} {{ course.delete_on|date:"F j, Y" }}{% endif %}</li>{% endfor %}
+    </ul>
+</section>
+{% endif %}
+{% if not courses and not unassigned and not archived %}
 <div class="empty">
     {% if can_manage %}
     <h2 class="mt-0">Create your first course</h2>

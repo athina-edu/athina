@@ -1,4 +1,12 @@
+import re
+
 from django import forms
+from django.utils import timezone
+from django.utils.formats import date_format
+
+from athina_web.recorder.models import add_months
+
+from .archive import group_slug
 from .models import Assignment, Course, Student, StudentGroup, GroupMembership, AssignmentRepo
 
 
@@ -40,7 +48,7 @@ class AssignmentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if user:
             from .views import _get_visible_courses
-            self.fields['course'].queryset = _get_visible_courses(user)
+            self.fields['course'].queryset = _get_visible_courses(user).filter(archived_at__isnull=True)
         self.fields['git_source'].required = True
         self.fields['git_source'].label = 'Repository with the tests'
         self.fields['git_source'].help_text = (
@@ -64,6 +72,82 @@ class CourseForm(forms.ModelForm):
                                  'or the coding recorder. Ones already set up keep their date.'}
         widgets = {'ends_on': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'},
                                               format='%Y-%m-%d')}
+
+
+class ArchiveForm(forms.ModelForm):
+    """When the students of a finished course are deleted."""
+    delete_soon = forms.BooleanField(
+        required=False, label='Delete the student data within a day',
+        help_text='That is what these dates mean. It cannot be undone.')
+
+    class Meta:
+        model = Course
+        fields = ('final_grades_on', 'retention_months')
+        labels = {'retention_months': 'Delete student data this many months after that'}
+        help_texts = {
+            'final_grades_on': 'Later, if an appeal or an incomplete grade is still open.',
+            'retention_months': 'Your university\'s records schedule sets the minimum. '
+                                'You can change this until the data is deleted.'}
+        widgets = {'final_grades_on': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+                   'retention_months': forms.NumberInput(attrs={'min': 0, 'max': 84})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['final_grades_on'].required = True
+        if not self.is_bound:
+            self.initial['final_grades_on'] = self.instance.final_grades_on or self.instance.ends_on
+            del self.fields['delete_soon']
+
+    def clean_retention_months(self):
+        value = self.cleaned_data['retention_months']
+        if value > 84:
+            raise forms.ValidationError('Enter 84 months or fewer.')
+        return value
+
+    def clean(self):
+        data = super().clean()
+        due = None
+        if data.get('final_grades_on') and data.get('retention_months') is not None:
+            due = add_months(data['final_grades_on'], data['retention_months'])
+        if due is None or due > timezone.localdate():
+            del self.fields['delete_soon']
+        elif not data.get('delete_soon'):
+            self.add_error('delete_soon', 'The deletion date, %s, has already passed. Tick this to '
+                           'go ahead, or change the dates.' % date_format(due, 'F j, Y'))
+        return data
+
+
+class NextTermForm(forms.ModelForm):
+    class Meta:
+        model = Course
+        fields = ('name', 'ends_on')
+        labels = {'name': 'Name of the new course', 'ends_on': 'Last day of the new quarter or semester'}
+        help_texts = {'name': 'Include the term, for example “CSCI 330 Winter 2027”. The students\' '
+                              'group on GitLab is named after it.',
+                      'ends_on': 'Quiz and exam dates move along with it.'}
+        widgets = {'ends_on': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d')}
+
+    def __init__(self, *args, **kwargs):
+        self.source = kwargs.pop('source')
+        super().__init__(*args, **kwargs)
+        self.fields['ends_on'].required = True
+
+    def clean_name(self):
+        """Two courses with one GitLab group would hand old repositories to new students."""
+        name = self.cleaned_data['name']
+        slug = group_slug(name)
+        if not re.search('[a-z0-9]', slug):
+            raise forms.ValidationError('Use some letters or numbers.')
+        for other in Course.objects.filter(owner=self.source.owner):
+            if group_slug(other.name) == slug:
+                raise forms.ValidationError('“%s” already uses this name.' % other.name)
+        return name
+
+    def clean_ends_on(self):
+        value = self.cleaned_data['ends_on']
+        if value <= timezone.localdate():
+            raise forms.ValidationError('Enter a date in the future.')
+        return value
 
 
 class StudentForm(forms.ModelForm):

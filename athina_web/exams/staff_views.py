@@ -24,7 +24,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from athina_web.accounts.models import UserProfile
 from athina_web.assignments.models import Course, Student
-from athina_web.assignments.views import _user_can_access_course, _user_can_manage_students
+from athina_web.assignments.views import (
+    _user_can_access_course, _user_can_change_roster, _user_can_manage_students)
 from athina_web.recorder.forms import GitLabAppForm
 from athina_web.recorder.models import GitLabApp
 from athina_web.recorder.signin import gitlab_for, gitlab_host, save_gitlab_app
@@ -83,7 +84,7 @@ def _attempt(exam, attempt_id):
 @staff_page
 def create(request, course_id):
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     start = (timezone.now() + timedelta(days=7)).replace(minute=0, second=0, microsecond=0)
     sibling = course.exams.order_by('-pk').first()
@@ -114,23 +115,7 @@ def _edit(request, exam):
 
 @exam_view(manage=True, post=True)
 def duplicate(request, exam):
-    with transaction.atomic():
-        pools = {p.pk: p for p in exam.pools.all()}
-        questions = list(exam.questions.all())
-        copy = Exam.objects.get(pk=exam.pk)
-        copy.pk, copy.public_id = None, Exam._meta.get_field('public_id').default()
-        copy.name, copy.published = ('Copy of ' + exam.name)[:200], False
-        copy.results_released, copy.created_at = False, timezone.now()
-        copy.save()
-        for pool in pools.values():
-            pool.pk, pool.exam = None, copy
-            pool.save()
-        for question in questions:
-            question.pool = pools.get(question.pool_id)
-            question.pk, question.exam = None, copy
-            if question.image:
-                question.image = vault.store(vault.load(question.image))
-            question.save()
+    copy = services.copy_exam(exam, name=('Copy of ' + exam.name)[:200])
     messages.success(request, 'Copied with its questions, without students or attempts. '
                               'Check the dates.')
     return redirect('exams:edit', exam_id=copy.pk)

@@ -1,0 +1,25 @@
+{% extends 'base.html' %}{% load ui %}
+{% block title %}{% if form.errors %}Error: {% endif %}Copy for the next term - {{ course.name }}{% endblock %}
+{% block header %}{% course_header course 'overview' %}{% endblock %}
+{% block content %}
+<div class="narrow">
+<h2>Copy for the next term</h2>
+<p>The new course starts without students. You can change everything in it; {{ course.name }} keeps its results.</p>
+<form method="post">
+    {% csrf_token %}
+    {% include 'ui/form_errors.html' %}
+    {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+    <h3>What is copied</h3>
+    <ul>
+        {% for a in assignments %}<li>{{ a.name }}</li>{% endfor %}
+        {% for e in exams %}<li>{{ e.name }}, as a draft</li>{% endfor %}
+        {% if not assignments and not exams %}<li>Nothing: this course has no assignments, quizzes or exams.</li>{% endif %}
+    </ul>
+    {% if assignments %}<p class="hint">Copies have no due date yet, and use the same repository with the tests. The old assignments get their term added to their name.</p>{% endif %}
+    <div class="actions">
+        <button class="btn btn-primary" data-busy="Copying…">Create course</button>
+        <a class="btn btn-outline-secondary" href="{% url 'assignments:course_detail' course_id=course.pk %}">Cancel</a>
+    </div>
+</form>
+</div>
+{% endblock %}

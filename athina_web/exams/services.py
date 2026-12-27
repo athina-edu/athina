@@ -377,6 +377,32 @@ def _check_snapshot(attempt, media, data):
         media.save(update_fields=['analysis'])
 
 
+# --- copying ---------------------------------------------------------------
+
+def copy_exam(exam, **changes):
+    """A draft with the same questions, without students or attempts."""
+    with transaction.atomic():
+        pools = {p.pk: p for p in exam.pools.all()}
+        questions = list(exam.questions.all())
+        copy = Exam.objects.get(pk=exam.pk)
+        copy.pk, copy.public_id = None, Exam._meta.get_field('public_id').default()
+        copy.published = copy.results_released = False
+        copy.created_at = timezone.now()
+        for name, value in changes.items():
+            setattr(copy, name, value)
+        copy.save()
+        for pool in pools.values():
+            pool.pk, pool.exam = None, copy
+            pool.save()
+        for question in questions:
+            question.pool = pools.get(question.pool_id)
+            question.pk, question.exam = None, copy
+            if question.image:
+                question.image = vault.store(vault.load(question.image))
+            question.save()
+    return copy
+
+
 # --- access, retention -----------------------------------------------------
 
 def log_access(user, attempt, action):

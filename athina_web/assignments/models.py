@@ -12,6 +12,12 @@ class Course(models.Model):
     # Last day of the quarter or semester. Fills in "final grades recorded on"
     # for new coding recorders and exams; those keep their own copy.
     ends_on = models.DateField(null=True, blank=True)
+    # End of term, see archive.py. NULL while the course is in use.
+    archived_at = models.DateTimeField(null=True, blank=True, editable=False)
+    final_grades_on = models.DateField('Final grades recorded on', null=True, blank=True)
+    retention_months = models.PositiveSmallIntegerField(
+        'Delete student data this many months after final grades', default=6)
+    student_data_deleted_on = models.DateField(null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name_plural = "courses"
@@ -25,6 +31,17 @@ class Course(models.Model):
         keep_characters = (' ', '.', '_', '-')
         self.name = "".join(c for c in self.name if c.isalnum() or c in keep_characters).rstrip()
         super(Course, self).save(*args, **kwargs)
+
+    @property
+    def delete_on(self):
+        """When an archived course's student data is deleted."""
+        from athina_web.recorder.models import add_months
+        return add_months(self.final_grades_on, self.retention_months)
+
+    @property
+    def deletion_overdue(self):
+        return bool(self.archived_at and not self.student_data_deleted_on
+                    and self.delete_on < timezone.localdate())
 
 
 class Student(models.Model):

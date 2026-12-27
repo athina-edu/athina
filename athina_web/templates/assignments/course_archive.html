@@ -1,0 +1,26 @@
+{% extends 'base.html' %}{% load ui %}
+{% block title %}{% if form.errors %}Error: {% endif %}Archive - {{ course.name }}{% endblock %}
+{% block header %}{% course_header course 'settings' %}{% endblock %}
+{% block content %}
+<div class="narrow">
+<h2>{% if course.archived_at %}When student data is deleted{% else %}Archive this course{% endif %}</h2>
+{% if not course.archived_at %}
+<ul>
+    <li>Grading stops, and the roster can no longer be changed. You can still see results and correct scores.</li>
+    <li>On the date you set here, Athina deletes the {{ student_count }} student{{ student_count|pluralize }} with their grades, submissions, recordings and exam attempts.</li>
+    <li>Assignments, quizzes and exams stay, and you can copy them to a new course for the next term.</li>
+</ul>
+{% endif %}
+<form method="post">
+    {% csrf_token %}
+    {% include 'ui/form_errors.html' %}
+    {% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+    <p class="hint">Recordings and exams keep their own dates and holds. A student is deleted once all of those have passed.</p>
+    <div class="actions">
+        <button class="btn btn-primary">{% if course.archived_at %}Save{% else %}Archive course{% endif %}</button>
+        <a class="btn btn-outline-secondary" href="{% url 'assignments:course_detail' course_id=course.pk %}">Cancel</a>
+    </div>
+</form>
+<p class="meta mt-4">Not deleted by Athina: repositories on GitLab, grades in Canvas, and backups of this server.</p>
+</div>
+{% endblock %}

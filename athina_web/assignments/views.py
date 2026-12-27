@@ -12,10 +12,12 @@ from django.http import HttpResponse
 from django.http import JsonResponse
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.csrf import csrf_exempt
 from .models import Assignment, Course, Student, AssignmentRepo, StudentGroup, GroupMembership
+from . import archive
 from .confirm import confirm_page
-from .forms import (AssignmentForm, CourseForm, StudentForm, StudentEditForm,
+from .forms import (ArchiveForm, AssignmentForm, NextTermForm, CourseForm, StudentForm, StudentEditForm,
                     StudentBulkForm, AssignmentRepoForm, StudentGroupForm,
                     GroupMembersForm)
 from athina_web.accounts.models import UserProfile
@@ -111,6 +113,11 @@ def _user_can_manage_students(user, course):
     admin/faculty work.
     """
     return _user_can_manage_courses(user) and _user_can_access_course(user, course)
+
+
+def _user_can_change_roster(user, course):
+    """Like _user_can_manage_students, but an archived course is read-only."""
+    return course is not None and not course.archived_at and _user_can_manage_students(user, course)
 
 
 def _get_visible_courses(user):
@@ -494,12 +501,14 @@ def assignments(request):
                .prefetch_related(Prefetch('assignments', Assignment.objects.order_by('-active', 'name')),
                                  Prefetch('exams', _exams_with_progress())))
     unassigned = Assignment.objects.filter(owner=request.user.id, course__isnull=True).order_by('-active', 'name')
-    courses, unassigned = list(courses), list(unassigned)
+    archived = list(courses.filter(archived_at__isnull=False))
+    courses, unassigned = list(courses.filter(archived_at__isnull=True)), list(unassigned)
     work = [a for course in courses for a in course.assignments.all()] + unassigned
     _add_progress(work)
     exams = [exam for course in courses for exam in course.exams.all()]
     return render(request, 'assignments/assignments.html', {
         "courses": courses,
+        "archived": archived,
         "unassigned": unassigned,
         "totals": {
             "students": sum(course.student_count for course in courses),
@@ -527,6 +536,8 @@ def assignment_create(request, **kwargs):
             assignment = get_object_or_404(Assignment, pk=assignment_id)
             if assignment.owner != request.user.id and not request.user.is_superuser:
                 raise Http404
+            if assignment.course and assignment.course.archived_at:
+                return _archived_course(request, assignment.course)
             form = AssignmentForm(request.POST, instance=assignment, user=request.user)
         else:
             form = AssignmentForm(request.POST, user=request.user)
@@ -596,6 +607,8 @@ def assignment_create(request, **kwargs):
             assignment = get_object_or_404(Assignment, pk=assignment_id)
             if assignment.owner != request.user.id and not request.user.is_superuser:
                 raise Http404
+            if assignment.course and assignment.course.archived_at:
+                return _archived_course(request, assignment.course)
             form = AssignmentForm(instance=assignment, user=request.user)
             # Prefill from the grading DB, converted from stored UTC into the timezone
             # active for this request so the datetime-local input shows local time.
@@ -880,7 +893,8 @@ def assignment_view(request, assignment_id):
                                                                 "gitlab_host": _get_owner_gitlab_host(assignment),
                                                                 # Force Rerun is grading work, so anyone who
                                                                 # may override scores (incl. TAs) may use it.
-                                                                "can_force": _can_override_scores(request.user, assignment),
+                                                                "can_force": _can_override_scores(request.user, assignment) and not (
+                                                                    assignment.course and assignment.course.archived_at),
                                                                 # Same actions as the home page so this page is
                                                                 # self-sufficient rather than a dead end.
                                                                 "can_manage": _user_can_manage_courses(request.user),
@@ -1123,6 +1137,13 @@ def _count(number, one, many=None):
     return '%d %s' % (number, one if number == 1 else many or one + 's')
 
 
+def _archived_course(request, course):
+    """Send people back from actions that make no sense in an archived course."""
+    messages.error(request, "%s is archived, so its assignments cannot be changed, deleted or "
+                            "tested again. Reopen the course first." % course.name)
+    return redirect('assignments:course_detail', course_id=course.pk)
+
+
 def _recorder_guard(request, what, cancel, **scope):
     """Stop a delete that would destroy recordings or exam records too early, or on hold."""
     from athina_web.recorder.views import deletion_guard
@@ -1134,6 +1155,8 @@ def assignment_delete(request, assignment_id):
     assignment = get_object_or_404(Assignment, pk=assignment_id)
     if assignment.owner != request.user.id and not request.user.is_superuser:
         raise Http404
+    if assignment.course and assignment.course.archived_at:
+        return _archived_course(request, assignment.course)
     blocked = _recorder_guard(request, assignment.name,
                               reverse('assignments:assignment_edit', args=[assignment.pk]),
                               assignments=[assignment])
@@ -1171,6 +1194,9 @@ def assignment_force(request, assignment_id, user_id):
     assignment = get_object_or_404(Assignment, pk=assignment_id)
     if not _can_override_scores(request.user, assignment):
         raise Http404
+    # The tests may have changed for the next term since then.
+    if assignment.course and assignment.course.archived_at:
+        return _archived_course(request, assignment.course)
     if request.method != 'POST':
         return confirm_page(
             request, 'Run the tests again?',
@@ -1286,8 +1312,10 @@ def push_event(request):
             for user_id, course_id, assignment_id in rows:
                 by_assignment.setdefault((course_id, assignment_id), []).append(user_id)
             for (course_id, assignment_id), user_ids in by_assignment.items():
-                _trigger_daemon(course_id, assignment_id, user_ids,
-                                _assignment_from_ids(course_id, assignment_id))
+                assignment = _assignment_from_ids(course_id, assignment_id)
+                if assignment is not None and assignment.course and assignment.course.archived_at:
+                    continue  # the term is over
+                _trigger_daemon(course_id, assignment_id, user_ids, assignment)
         else:
             # The push did not match a known repository/token. Do not start a
             # course-wide pass for it — there is nothing to grade.
@@ -1443,8 +1471,10 @@ def course_detail(request, course_id):
         "has_canvas": has_canvas,
         # can_manage gates course/assignment actions; can_manage_students gates
         # the student roster actions (TAs may view students but not manage them).
-        "can_manage": _user_can_manage_courses(request.user),
-        "can_manage_students": _user_can_manage_students(request.user, course),
+        "can_manage": _user_can_manage_courses(request.user) and not course.archived_at,
+        "can_archive": _user_can_manage_students(request.user, course),
+        "waiting": archive.waiting_students(course) if course.deletion_overdue else [],
+        "can_manage_students": _user_can_change_roster(request.user, course),
     })
 
 
@@ -1458,6 +1488,10 @@ def course_delete(request, course_id):
                 raise Http404
         except UserProfile.DoesNotExist:
             raise Http404
+    if course.archived_at and not course.student_data_deleted_on:
+        messages.error(request, "The student data of %s has not been deleted yet. You can delete "
+                                "the course after that, or reopen it first." % course.name)
+        return redirect('assignments:course_detail', course_id=course.pk)
     # Deleting the course deletes its students, and with them their recordings.
     blocked = _recorder_guard(request, course.name,
                               reverse('assignments:course_edit', args=[course.pk]),
@@ -1483,6 +1517,79 @@ def course_delete(request, course_id):
     messages.success(request, "Course %s deleted." % name)
     return redirect('assignments:assignments')
 
+
+def _course_to_archive(request, course_id):
+    course = get_object_or_404(Course, pk=course_id)
+    if not _user_can_manage_students(request.user, course):
+        raise Http404
+    return course
+
+
+@login_required
+def course_archive(request, course_id):
+    """Archive a course, or change when an archived one loses its student data."""
+    course = _course_to_archive(request, course_id)
+    if course.student_data_deleted_on:
+        raise Http404
+    was_archived = bool(course.archived_at)
+    form = ArchiveForm(request.POST or None, instance=course)
+    if request.method == 'POST' and form.is_valid():
+        still_open = [] if was_archived else archive.open_exams(course)
+        if still_open:
+            form.add_error(None, 'Students can still work on “%s”. Wait until it closes, or close it '
+                                 'first.' % still_open[0].name)
+        else:
+            archive.archive(form.save(commit=False))
+            messages.success(request, 'Saved.' if was_archived else '%s is archived.' % course.name)
+            return redirect('assignments:course_detail', course_id=course.pk)
+    return render(request, 'assignments/course_archive.html', {
+        'form': form, 'course': Course.objects.get(pk=course.pk),
+        'student_count': course.students.count()})
+
+
+@login_required
+def course_reopen(request, course_id):
+    course = _course_to_archive(request, course_id)
+    if not course.archived_at or course.student_data_deleted_on:
+        raise Http404
+    if request.method != 'POST':
+        return confirm_page(
+            request, 'Reopen “%s”?' % course.name,
+            ['Student data is no longer deleted on %s. It stays until you archive the course again.'
+             % date_format(course.delete_on, 'F j, Y'),
+             'Assignments stay inactive. Turn on “Grade submissions” in the settings of those you need.'],
+            'Reopen course', reverse('assignments:course_detail', args=[course.pk]), danger=False)
+    archive.reopen(course)
+    messages.success(request, '%s is open again.' % course.name)
+    return redirect('assignments:course_detail', course_id=course.pk)
+
+
+@login_required
+def course_copy(request, course_id):
+    """Set up the next term from an archived course."""
+    course = _course_to_archive(request, course_id)
+    if not course.archived_at:
+        return redirect('assignments:course_archive', course_id=course.pk)
+    form = NextTermForm(request.POST or None, source=course)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            new, canvas = archive.copy_course(course, form.instance.name, form.cleaned_data['ends_on'])
+        except Exception:
+            logging.getLogger('athina_web').exception('Could not copy course %s', course.pk)
+            form.add_error(None, 'The course could not be copied, and nothing was changed. '
+                                 'The server log has the details.')
+        else:
+            messages.success(request, '%s is ready. Import the new students next.' % new.name)
+            if canvas:
+                messages.warning(request, '%s: change the Canvas ids in athina.yaml to the new '
+                                          'Canvas course, then turn on “Grade submissions”.'
+                                          % ', '.join(canvas))
+            return redirect('assignments:course_detail', course_id=new.pk)
+    return render(request, 'assignments/course_copy.html', {
+        'form': form, 'course': course, 'assignments': course.assignments.order_by('name'),
+        'exams': course.exams.all()})
+
+
 # =========================================================================
 #  Student management views
 # =========================================================================
@@ -1499,7 +1606,7 @@ def student_list(request, course_id):
         # provisioning rather than offering a course-wide repo action here.
         "assignments": course.assignments.all().order_by('name'),
         "has_assignments": course.assignments.exists(),
-        "can_manage": _user_can_manage_students(request.user, course),
+        "can_manage": _user_can_change_roster(request.user, course),
     })
 
 
@@ -1517,7 +1624,7 @@ def provision_students(request, course_id, assignment_id=None):
     student bulk import. Re-running is still safe — existing repos are adopted
     rather than recreated."""
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
 
     if assignment_id is not None:
@@ -1747,7 +1854,7 @@ def provision_progress(request, assignment_id):
         "done_url": reverse('assignments:assignment_students',
                             kwargs={'assignment_id': assignment.pk}),
         "title": "Provisioning repositories for %s" % assignment.name,
-        "can_manage_students": _user_can_manage_students(request.user, assignment.course),
+        "can_manage_students": _user_can_change_roster(request.user, assignment.course),
     })
 
 
@@ -1764,7 +1871,7 @@ def provision_progress_course(request, course_id):
                               kwargs={'course_id': course.pk}),
         "done_url": reverse('assignments:student_list', kwargs={'course_id': course.pk}),
         "title": "Provisioning repositories for %s" % course.name,
-        "can_manage_students": _user_can_manage_students(request.user, course),
+        "can_manage_students": _user_can_change_roster(request.user, course),
     })
 
 
@@ -1847,7 +1954,7 @@ def assignment_gitlab_check(request, assignment_id):
     if assignment.course_id is None:
         raise Http404
     course = assignment.course
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
 
     gitlab_url, gitlab_token = _get_gitlab_config(course)
@@ -1895,7 +2002,7 @@ def assignment_gitlab_check_fix(request, assignment_id):
     if assignment.course_id is None:
         raise Http404
     course = assignment.course
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     if request.method != "POST":
         return redirect('assignments:assignment_gitlab_check', assignment_id=assignment.pk)
@@ -1945,7 +2052,7 @@ def assignment_gitlab_signup_email(request, assignment_id):
     if assignment.course_id is None:
         raise Http404
     course = assignment.course
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
 
     profile = _get_owner_profile(assignment)
@@ -2083,7 +2190,7 @@ def _get_owner_profile(assignment):
 def notify_students(request, course_id, assignment_id=None):
     """Re-send the repository notification email for an assignment (or a course)."""
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
 
     if assignment_id is not None:
@@ -2138,7 +2245,7 @@ def notify_students(request, course_id, assignment_id=None):
 @login_required
 def student_add(request, course_id):
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     if request.method == "POST":
         form = StudentForm(request.POST, course=course)
@@ -2256,7 +2363,7 @@ def _run_bulk_import(course_id, entries, assignment_name, has_assignments, unrea
 @login_required
 def student_bulk_import(request, course_id):
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     if request.method == "POST":
         form = StudentBulkForm(request.POST)
@@ -2302,7 +2409,7 @@ def import_progress(request, course_id):
     The progress page reloads itself when the import ends, which lands here again
     with a finished state."""
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     progress = _import_progress.get(course.pk)
     if progress is None or progress['status'] != 'running':
@@ -2322,7 +2429,7 @@ def import_progress_api(request, course_id):
     """
     from django.http import JsonResponse
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     progress = _import_progress.get(course_id, None)
     if progress:
@@ -2334,7 +2441,7 @@ def import_progress_api(request, course_id):
 def student_edit(request, course_id, student_id):
     course = get_object_or_404(Course, pk=course_id)
     student = get_object_or_404(Student, pk=student_id, course=course)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     if request.method == "POST":
         form = StudentEditForm(request.POST, instance=student)
@@ -2354,7 +2461,7 @@ def student_edit(request, course_id, student_id):
 @login_required
 def student_delete(request, course_id, student_id):
     course = get_object_or_404(Course, pk=course_id)
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     student = get_object_or_404(Student, pk=student_id, course=course)
     blocked = _recorder_guard(request, student.email,
@@ -2413,7 +2520,7 @@ def assignment_students(request, assignment_id):
         "missing": len(students) - provisioned,
         "group_count": assignment.groups.count(),
         "ungrouped": _ungrouped_students(assignment).count() if course else 0,
-        "can_manage_students": bool(course) and _user_can_manage_students(request.user, course),
+        "can_manage_students": bool(course) and _user_can_change_roster(request.user, course),
     })
 
 
@@ -2490,7 +2597,7 @@ def assignment_groups(request, assignment_id):
     assignment = get_object_or_404(Assignment, pk=assignment_id)
     _assignment_access_or_404(request.user, assignment)
     context = _groups_board_context(
-        assignment, _user_can_manage_students(request.user, assignment.course))
+        assignment, _user_can_change_roster(request.user, assignment.course))
     # A group page for an individual assignment is a dead end; send the
     # instructor somewhere useful instead of showing an empty board.
     context["is_group_assignment"] = assignment.is_group_assignment
@@ -2501,7 +2608,7 @@ def assignment_groups(request, assignment_id):
 def assignment_group_create(request, assignment_id):
     """Create a group, optionally with its first members."""
     assignment = get_object_or_404(Assignment, pk=assignment_id)
-    if assignment.course_id is None or not _user_can_manage_students(request.user, assignment.course):
+    if assignment.course_id is None or not _user_can_change_roster(request.user, assignment.course):
         raise Http404
 
     if request.method == "POST":
@@ -2542,7 +2649,7 @@ def _next_group_name(assignment):
 def assignment_group_random_name(request, assignment_id):
     """Return a random unused team name as JSON (used by the Random button)."""
     assignment = get_object_or_404(Assignment, pk=assignment_id)
-    if assignment.course_id is None or not _user_can_manage_students(request.user, assignment.course):
+    if assignment.course_id is None or not _user_can_change_roster(request.user, assignment.course):
         raise Http404
     return JsonResponse({"name": _next_group_name(assignment)})
 
@@ -2556,7 +2663,7 @@ def assignment_group_quickcreate(request, assignment_id):
     without a reload, which is what the quick-add button does.
     """
     assignment = get_object_or_404(Assignment, pk=assignment_id)
-    if assignment.course_id is None or not _user_can_manage_students(request.user, assignment.course):
+    if assignment.course_id is None or not _user_can_change_roster(request.user, assignment.course):
         raise Http404
     if request.method != "POST":
         return JsonResponse({"error": "POST required."}, status=405)
@@ -2600,7 +2707,7 @@ def assignment_group_move(request, assignment_id):
     student per assignment" rule true even if the board is used concurrently.
     """
     assignment = get_object_or_404(Assignment, pk=assignment_id)
-    if assignment.course_id is None or not _user_can_manage_students(request.user, assignment.course):
+    if assignment.course_id is None or not _user_can_change_roster(request.user, assignment.course):
         raise Http404
     if request.method != "POST":
         return JsonResponse({"error": "POST required."}, status=405)
@@ -2650,7 +2757,7 @@ def assignment_group_move(request, assignment_id):
 def assignment_group_edit(request, assignment_id, group_id):
     """Rename a group and change its members."""
     assignment = get_object_or_404(Assignment, pk=assignment_id)
-    if assignment.course_id is None or not _user_can_manage_students(request.user, assignment.course):
+    if assignment.course_id is None or not _user_can_change_roster(request.user, assignment.course):
         raise Http404
     group = get_object_or_404(StudentGroup, pk=group_id, assignment=assignment)
 
@@ -2729,7 +2836,7 @@ def _set_group_members(group, student_ids):
 def assignment_group_delete(request, assignment_id, group_id):
     """Delete a group. Members keep their roster entry but lose the group repo."""
     assignment = get_object_or_404(Assignment, pk=assignment_id)
-    if assignment.course_id is None or not _user_can_manage_students(request.user, assignment.course):
+    if assignment.course_id is None or not _user_can_change_roster(request.user, assignment.course):
         raise Http404
     group = get_object_or_404(StudentGroup, pk=group_id, assignment=assignment)
 
@@ -2756,7 +2863,7 @@ def assignment_group_delete(request, assignment_id, group_id):
 def assignment_group_autogroup(request, assignment_id):
     """Randomly group the remaining ungrouped students into groups of `size`."""
     assignment = get_object_or_404(Assignment, pk=assignment_id)
-    if assignment.course_id is None or not _user_can_manage_students(request.user, assignment.course):
+    if assignment.course_id is None or not _user_can_change_roster(request.user, assignment.course):
         raise Http404
     if request.method != "POST":
         return redirect('assignments:assignment_groups', assignment_id=assignment.pk)
@@ -2831,7 +2938,7 @@ def assignment_repo_edit(request, assignment_id, student_id):
     if assignment.course_id is None:
         raise Http404
     course = assignment.course
-    if not _user_can_manage_students(request.user, course):
+    if not _user_can_change_roster(request.user, course):
         raise Http404
     student = get_object_or_404(Student, pk=student_id, course=course)
 
@@ -3289,9 +3396,8 @@ def _ensure_course_group(course, gitlab_url, gitlab_token):
     api_base = "https://%s/api/v4" % gitlab_url
 
     faculty_id = course.owner
-    course_slug = re.sub(r'[^a-zA-Z0-9_-]', '-', course.name.lower()).strip('-')
+    course_slug = archive.group_slug(course.name)
     group_name = "athina-%d-%s" % (faculty_id, course_slug)
-    group_name = re.sub(r'-+', '-', group_name)
 
     resp = http_requests.get("%s/groups" % api_base, headers=headers,
                              params={"search": group_name}, timeout=10)

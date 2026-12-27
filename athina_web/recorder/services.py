@@ -217,6 +217,8 @@ def purge_if_due():
         purge(today)
         from athina_web.exams.services import purge as purge_exams
         purge_exams(today)
+        from athina_web.assignments.archive import purge as purge_courses
+        purge_courses(today)  # last: it waits for what the other two still keep
     except Exception:
         log.exception('Retention purge failed')
 

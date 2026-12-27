@@ -2,6 +2,20 @@
 {% block title %}{{ course.name }}{% endblock %}
 {% block header %}{% course_header course 'overview' %}{% endblock %}
 {% block content %}
+{% if course.archived_at %}
+<div class="alert alert-info">
+    {% if course.student_data_deleted_on %}<p>This course is archived. Its student data was deleted on {{ course.student_data_deleted_on|date:"F j, Y" }}.</p>
+    {% elif course.deletion_overdue %}<p>This course is archived. Its student data was due for deletion on {{ course.delete_on|date:"F j, Y" }}.
+        {% if waiting %}{{ waiting|length }} student{{ waiting|length|pluralize:" is,s are" }} kept because of a hold, or a recording or exam with a later date.
+        {% else %}Athina tries again every day. If this message stays, check the server log.{% endif %}</p>
+    {% else %}<p>This course is archived. Its student data will be deleted on {{ course.delete_on|date:"F j, Y" }}.</p>{% endif %}
+    {% if can_archive %}<div class="actions">
+        <a class="btn btn-primary" href="{% url 'assignments:course_copy' course_id=course.pk %}">{% icon 'copy' %}Copy for the next term</a>
+        {% if not course.student_data_deleted_on %}<a class="btn btn-outline-secondary" href="{% url 'assignments:course_archive' course_id=course.pk %}">Change the date</a>
+        <a class="btn btn-outline-secondary" href="{% url 'assignments:course_reopen' course_id=course.pk %}">Reopen…</a>{% endif %}
+    </div>{% endif %}
+</div>
+{% endif %}
 {% if assignments or exams %}
 <div class="head-row">
     <h2>Assignments, quizzes and exams</h2>

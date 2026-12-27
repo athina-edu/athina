@@ -296,6 +296,7 @@ athina-cli --config /path/to/config/ --verbose
 The web dashboard (`athina_web`) provides:
 
 - **Course management** — create courses with an end date, enroll students via email or bulk import
+- **End of term** — archive a course, copy it for new students, and delete old student data on a set date ([guide](docs/course-archive.md))
 - **Quizzes and exams** — write questions, choose monitoring, review attempts, download grades
 - **Coding process** — flags and replay for assignments that use the recorder
 - **Assignment management** — create from Git template repos, configure grading options
