@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% load exam_tags static ui %}
+{% block late_styles %}<link rel="stylesheet" href="{% exam_asset 'staff.css' %}">{% endblock %}
+{% block title %}{{ title }} - Question bank{% endblock %}
+{% block header %}{% course_header course 'banks' %}{% endblock %}
+{% block content %}
+<p><a href="{% url 'exams:banks' course_id=course.pk %}">All question banks</a></p>
+<div class="head-row"><h2>{{ title }}: {{ questions|length }} question{{ questions|length|pluralize }}</h2>
+<div class="actions"><a class="btn btn-primary" href="{% url 'exams:bank_question_new' bank_id=bank.pk %}">{% icon 'plus' %}Add a question</a></div></div>
+<p>{% if pools %}Used in {% for pool in pools %}<a href="{% url 'exams:questions' exam_id=pool.exam_id %}">{{ pool.exam.name }}</a> ({{ pool.draw }} per student){% if not forloop.last %}, {% endif %}{% endfor %}.{% else %}Not used yet. Choose it on the Questions page of a quiz or exam.{% endif %}
+Changes here do not affect a quiz or exam that students have already started.</p>
+{% if questions %}{% include 'exams/_question_table.html' %}{% endif %}
+<div class="compose mt-5"><section>{% include 'exams/_paste.html' %}</section>
+<section><h2>Name</h2><form method="post">{% csrf_token %}{% for field in name_form %}{% include 'ui/field.html' %}{% endfor %}<button class="btn btn-outline-secondary">Rename</button></form></section></div>
+<div class="danger-zone"><h2>Delete</h2><p>Deletes the bank and its questions. Quizzes and exams that students have started keep theirs.</p>
+<details class="sure"><summary>Delete this bank…</summary><form method="post" action="{% url 'exams:bank_delete' bank_id=bank.pk %}">{% csrf_token %}<p>This cannot be undone.</p><button class="btn btn-sm btn-danger">Delete “{{ title }}”</button></form></details></div>
+{% endblock %}

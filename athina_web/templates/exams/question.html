@@ -1,11 +1,11 @@
 {% extends 'base.html' %}{% load exam_tags static ui %}
 {% block late_styles %}<link rel="stylesheet" href="{% exam_asset 'staff.css' %}">{% endblock %}
-{% block title %}{% if form.errors %}Error: {% endif %}Question - {{ exam.name }}{% endblock %}
-{% block header %}{% exam_header exam 'questions' %}{% endblock %}
+{% block title %}{% if form.errors %}Error: {% endif %}Question - {% if bank %}{{ bank.name }}{% else %}{{ exam.name }}{% endif %}{% endblock %}
+{% block header %}{% if bank %}{% course_header course 'banks' %}{% else %}{% exam_header exam 'questions' %}{% endif %}{% endblock %}
 {% block content %}
 <div class="narrow">
-<h2>{% if item.pk %}Edit question{% else %}New question{% endif %}</h2>
-{% if used %}<div class="alert alert-info">Students have started. Corrections change existing scores at once.</div>{% endif %}
+<h2>{% if bank %}<a href="{{ back }}">{{ bank.name }}</a>: {% endif %}{% if item.pk %}Edit question{% else %}New question{% endif %}</h2>
+{% if used %}<div class="alert alert-info">Students have started. Corrections change existing scores at once.{% if item.source %} They count for this {{ exam.kind }} only: to use them again later, <a href="{% url 'exams:bank_question' bank_id=item.source.bank_id question_id=item.source_id %}">correct the question in its bank</a> too.{% endif %}</div>{% endif %}
 <form method="post" enctype="multipart/form-data">{% csrf_token %}
 {% include 'ui/form_errors.html' %}
 {% include 'ui/field.html' with field=form.kind %}
@@ -14,14 +14,14 @@
 {% for text, right in form.option_rows %}<div class="option-row">{{ right }}{{ text }}</div>{% endfor %}</fieldset>
 {% include 'ui/field.html' with field=form.points %}
 {% include 'ui/field.html' with field=form.partial %}
-{% include 'ui/field.html' with field=form.pool %}
-{% if item.image %}<p><img class="img-fluid" style="max-height:200px" src="{% url 'exams:question_picture' exam_id=exam.pk question_id=item.pk %}" alt="{{ item.image_alt }}"></p>
+{% if form.pool %}{% include 'ui/field.html' with field=form.pool %}{% endif %}
+{% if item.image %}<p><img class="img-fluid" style="max-height:200px" src="{{ image }}" alt="{{ item.image_alt }}"></p>
 {% include 'ui/field.html' with field=form.remove_picture %}{% endif %}
 {% include 'ui/field.html' with field=form.picture %}
 {% include 'ui/field.html' with field=form.image_alt %}
-{% include 'ui/field.html' with field=form.voided %}
+{% if form.voided %}{% include 'ui/field.html' with field=form.voided %}{% endif %}
 <div class="actions"><button class="btn btn-primary">Save</button>
 {% if not used %}<button class="btn btn-outline-secondary" name="another" value="1">Save and add another</button>{% endif %}
-<a class="btn btn-outline-secondary" href="{% url 'exams:questions' exam_id=exam.pk %}">Cancel</a></div>
+<a class="btn btn-outline-secondary" href="{{ back }}">Cancel</a></div>
 </form></div>
 {% endblock %}

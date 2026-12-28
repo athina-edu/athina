@@ -7,7 +7,7 @@ Code: `athina_web/assignments/archive.py`. Tests: `athina_web/assignments/test_a
    and how many months later student data is deleted (6 by default). Both can be changed until then, and
    the course can be reopened.
 2. **Copy for the next term** (on the archived course). Creates a new course with the same assignments,
-   recorder settings, quizzes and exams, but no students. The copies keep the assignment names; the old
+   recorder settings, question banks, quizzes and exams, but no students. The copies keep the assignment names; the old
    assignments get their term added ("SQL 1 2026-12"). Exams are drafts, with dates moved to the new term.
    Assignments have no due date yet. The new course needs its own name, because the GitLab group is
    named after it: sharing one would hand old repositories to new students.

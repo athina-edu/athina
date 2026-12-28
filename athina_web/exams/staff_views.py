@@ -16,6 +16,7 @@ from functools import wraps
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Count
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -31,9 +32,9 @@ from athina_web.recorder.models import GitLabApp
 from athina_web.recorder.signin import gitlab_for, gitlab_host, save_gitlab_app
 
 from . import faces, services, vault
-from .forms import (ExamForm, ImportForm, OverrideForm, PoolForm, QuestionForm)
-from .models import (AccessLog, Answer, Consent, Event, Exam, Hold, Media, Override, Pool,
-                     Question, ReferencePhoto)
+from .forms import (BankForm, DrawForm, ExamForm, ImportForm, OverrideForm, QuestionForm)
+from .models import (AccessLog, Answer, Bank, Consent, Event, Exam, Hold, Media, Override, Pool,
+                     Question, ReferencePhoto, release_picture)
 from .security import staff_page
 from .services import Refused
 from .student_views import picture
@@ -136,58 +137,64 @@ def delete(request, exam):
 
 # --- questions -------------------------------------------------------------
 
-def _started(exam):
-    return exam.attempts.filter(student__isnull=False, started_at__isnull=False).exists()
+STARTED = 'Students have started, so the questions of this %s are fixed.'
+
+
+def _add_pasted(pasted, existing, **owner):
+    """Create the questions ImportForm read, after the existing ones."""
+    last = existing.last()
+    for position, (text, options) in enumerate(pasted, last.position + 1 if last else 1):
+        several = sum(o['correct'] for o in options) > 1
+        names = [o['text'].lower() for o in options]
+        kind = 'multiple' if several else 'truefalse' if names == ['true', 'false'] else 'single'
+        Question.objects.create(text=text, options=options, kind=kind, position=position, **owner)
 
 
 @exam_view(manage=True)
 def questions(request, exam):
-    pool_form, import_form = PoolForm(), ImportForm()
+    started, import_form = exam.has_started, ImportForm(request.POST or None)
     if request.method == 'POST':
-        if _started(exam):
-            messages.error(request, 'Students have started, so questions cannot be added.')
+        if started:
+            messages.error(request, STARTED % exam.kind)
             return redirect('exams:questions', exam_id=exam.pk)
-        if 'draw' in request.POST:
-            pool_form = PoolForm(request.POST, instance=Pool(exam=exam))
-            if pool_form.is_valid():
-                if exam.pools.filter(name=pool_form.cleaned_data['name']).exists():
-                    pool_form.add_error('name', 'There is already a pool with this name.')
-                else:
-                    pool_form.save()
-                    return redirect('exams:questions', exam_id=exam.pk)
-        else:
-            import_form = ImportForm(request.POST)
-            if import_form.is_valid():
-                last = exam.questions.last()
-                position = last.position if last else 0
-                for text, options in import_form.cleaned_data['pasted']:
-                    position += 1
-                    several = sum(o['correct'] for o in options) > 1
-                    names = [o['text'].lower() for o in options]
-                    kind = ('multiple' if several else
-                            'truefalse' if names == ['true', 'false'] else 'single')
-                    Question.objects.create(exam=exam, text=text, options=options, kind=kind,
-                                            position=position)
-                messages.success(request, '%d questions added.'
-                                 % len(import_form.cleaned_data['pasted']))
-                return redirect('exams:questions', exam_id=exam.pk)
-    return _page(request, 'questions.html', exam, pool_form=pool_form, import_form=import_form,
-                 questions=exam.questions.select_related('pool'), pools=exam.pools.all(),
-                 started=_started(exam), problems=services.policy_problems(exam))
+        if import_form.is_valid():
+            pasted = import_form.cleaned_data['pasted']
+            _add_pasted(pasted, exam.own_questions, exam=exam)
+            messages.success(request, '%d questions added.' % len(pasted))
+            return redirect('exams:questions', exam_id=exam.pk)
+    shown = (exam.questions if started else exam.own_questions).select_related('pool')
+    pools = list(exam.pools.select_related('bank'))
+    for pool in pools:
+        pool.size = pool.members.count()
+        pool.given = min(pool.draw, pool.size)
+    unused = exam.course.question_banks.exclude(pools__exam=exam)
+    fixed = exam.own_questions.filter(pool=None).count()
+    return _page(request, 'questions.html', exam, import_form=import_form, questions=shown,
+                 pools=pools, started=started, problems=services.policy_problems(exam),
+                 fixed=fixed, each=fixed + sum(p.given for p in pools),
+                 draw_form=DrawForm(banks=unused) if unused.exists() else None)
 
 
 @exam_view(manage=True)
 def question(request, exam, question_id=None):
-    used = _started(exam)
+    used = exam.has_started
     if question_id is None:
         if used:
             raise Http404
-        last = exam.questions.last()
+        last = exam.own_questions.last()
         item = Question(exam=exam, position=last.position + 1 if last else 1)
     else:
-        item = get_object_or_404(exam.questions, pk=question_id)
-    form = QuestionForm(request.POST or None, request.FILES or None, instance=item, exam=exam,
-                        used=used)
+        # Until students start, bank questions are edited in their bank.
+        item = get_object_or_404(exam.questions if used else exam.own_questions, pk=question_id)
+    return _edit_question(
+        request, item, used, back=reverse('exams:questions', args=[exam.pk]),
+        another=reverse('exams:question_new', args=[exam.pk]),
+        image=item.pk and reverse('exams:question_picture', args=[exam.pk, item.pk]),
+        exam=exam, course=exam.course)
+
+
+def _edit_question(request, item, used, back, another, **context):
+    form = QuestionForm(request.POST or None, request.FILES or None, instance=item, used=used)
     if request.method == 'POST' and form.is_valid():
         try:
             upload = form.cleaned_data.get('picture')
@@ -203,32 +210,20 @@ def question(request, exam, question_id=None):
             elif form.cleaned_data.get('remove_picture'):
                 item.image = ''
             item.save()
-            if old and old != item.image:
-                vault.remove(old)
-            if 'another' in request.POST and not used:
-                return redirect('exams:question_new', exam_id=exam.pk)
-            return redirect('exams:questions', exam_id=exam.pk)
-    return _page(request, 'question.html', exam, form=form, item=item, used=used)
+            if old != item.image:
+                release_picture(old)
+            return redirect(another if 'another' in request.POST and not used else back)
+    return render(request, 'exams/question.html', {
+        'form': form, 'item': item, 'used': used, 'back': back, **context})
 
 
 @exam_view(manage=True, post=True)
 def question_delete(request, exam, question_id):
-    item = get_object_or_404(exam.questions, pk=question_id)
-    if _started(exam):
+    if exam.has_started:
         messages.error(request, 'Students have started. Leave the question out of the score '
                                 'instead of deleting it.')
     else:
-        item.delete()
-    return redirect('exams:questions', exam_id=exam.pk)
-
-
-@exam_view(manage=True, post=True)
-def pool_delete(request, exam, pool_id):
-    if _started(exam):
-        messages.error(request, 'Students have started, so pools cannot change.')
-    else:
-        get_object_or_404(exam.pools, pk=pool_id).delete()
-        messages.success(request, 'Pool removed. Its questions now go to every student.')
+        get_object_or_404(exam.own_questions, pk=question_id).delete()
     return redirect('exams:questions', exam_id=exam.pk)
 
 
@@ -236,6 +231,153 @@ def pool_delete(request, exam, pool_id):
 @require_GET
 def question_picture(request, exam, question_id):
     return picture(get_object_or_404(exam.questions.exclude(image=''), pk=question_id).image)
+
+
+# --- question banks --------------------------------------------------------
+
+@exam_view(manage=True, post=True)
+def bank_draw(request, exam):
+    """Attach a bank, or change how many questions each student gets from it."""
+    form = DrawForm(request.POST, banks=exam.course.question_banks.all())
+    if exam.has_started:
+        messages.error(request, STARTED % exam.kind)
+    elif form.is_valid():
+        bank, draw = form.cleaned_data['bank'], form.cleaned_data['draw']
+        Pool.objects.update_or_create(exam=exam, bank=bank,
+                                      defaults={'draw': draw, 'name': bank.name})
+        messages.success(request, 'Each student gets %d from “%s”.' % (draw, bank.name))
+    else:
+        messages.error(request, 'Choose a bank and a number from 1 to 1000.')
+    return redirect('exams:questions', exam_id=exam.pk)
+
+
+@exam_view(manage=True, post=True)
+def pool_delete(request, exam, pool_id):
+    pool = get_object_or_404(exam.pools, pk=pool_id)
+    if exam.has_started:
+        messages.error(request, STARTED % exam.kind)
+    elif pool.bank:
+        pool.questions.all().delete()  # copies made for a preview
+        pool.delete()
+        messages.success(request, 'This %s no longer draws from “%s”. The bank itself is unchanged.'
+                         % (exam.kind, pool.name))
+    else:
+        pool.delete()
+        messages.success(request, 'Pool removed. Its questions now go to every student.')
+    return redirect('exams:questions', exam_id=exam.pk)
+
+
+@exam_view(manage=True, post=True)
+def to_bank(request, exam):
+    """Put the exam's fixed questions into a bank, new or existing. They move, and the
+    exam draws them from there; once students have started they are copied instead."""
+    name = request.POST.get('name', '').strip()[:100]
+    fixed = list(exam.own_questions.filter(pool=None))
+    if not name or not fixed:
+        messages.error(request, 'Give the bank a name.' if fixed else 'There are no questions to use.')
+        return redirect('exams:questions', exam_id=exam.pk)
+    move = not exam.has_started
+    with transaction.atomic():
+        bank, _ = Bank.objects.get_or_create(course=exam.course, name=name)
+        services.add_to_bank(bank, fixed, move=move)
+        if move:
+            pool, new = Pool.objects.get_or_create(exam=exam, bank=bank, defaults={
+                'name': bank.name, 'draw': len(fixed)})
+            if not new:
+                pool.draw += len(fixed)
+                pool.save()
+    messages.success(request, '%d questions %s to “%s”.%s' % (
+        len(fixed), 'moved' if move else 'copied', bank.name,
+        ' Now choose how many each student gets.' if move else ''))
+    return redirect('exams:questions', exam_id=exam.pk)
+
+
+def _can_edit_banks(user, course):
+    if not _user_can_manage_students(user, course):
+        raise Http404
+
+
+def bank_view(view):
+    """Banks show the right answers, so they are for whoever manages the course."""
+    @wraps(view)
+    def wrapped(request, bank_id, *args, **kwargs):
+        bank = get_object_or_404(Bank.objects.select_related('course'), pk=bank_id)
+        _can_edit_banks(request.user, bank.course)
+        return view(request, bank, *args, **kwargs)
+    return login_required(staff_page(wrapped))
+
+
+@login_required
+@staff_page
+def banks(request, course_id):
+    course = get_object_or_404(Course, pk=course_id)
+    _can_edit_banks(request.user, course)
+    form = BankForm(request.POST or None, instance=Bank(course=course))
+    if request.method == 'POST' and form.is_valid():
+        return redirect('exams:bank', bank_id=form.save().pk)
+    return render(request, 'exams/banks.html', {
+        'course': course, 'form': form, 'banks': course.question_banks.annotate(
+            size=Count('questions')).prefetch_related('pools__exam')})
+
+
+@bank_view
+def bank(request, bank):
+    renaming = 'name' in request.POST
+    name_form = BankForm(request.POST if renaming else None, instance=bank)
+    import_form = ImportForm(request.POST if request.method == 'POST' and not renaming else None)
+    if name_form.is_valid():
+        name_form.save()
+        bank.pools.update(name=bank.name)
+        return redirect('exams:bank', bank_id=bank.pk)
+    if import_form.is_valid():
+        pasted = import_form.cleaned_data['pasted']
+        _add_pasted(pasted, bank.questions, bank=bank)
+        messages.success(request, '%d questions added.' % len(pasted))
+        return redirect('exams:bank', bank_id=bank.pk)
+    return render(request, 'exams/bank.html', {
+        'bank': bank, 'title': Bank.objects.get(pk=bank.pk).name, 'course': bank.course,
+        'questions': bank.questions.all(), 'name_form': name_form, 'import_form': import_form,
+        'pools': bank.pools.select_related('exam')})
+
+
+@bank_view
+@require_POST
+def bank_delete(request, bank):
+    waiting = [p.exam.name for p in bank.pools.select_related('exam') if not p.exam.has_started]
+    if waiting:
+        messages.error(request, 'Not deleted: %s still draws from this bank. Remove it there first.'
+                       % ', '.join(waiting))
+        return redirect('exams:bank', bank_id=bank.pk)
+    bank.delete()
+    messages.success(request, '“%s” deleted.' % bank.name)
+    return redirect('exams:banks', course_id=bank.course_id)
+
+
+@bank_view
+def bank_question(request, bank, question_id=None):
+    if question_id is None:
+        last = bank.questions.last()
+        item = Question(bank=bank, position=last.position + 1 if last else 1)
+    else:
+        item = get_object_or_404(bank.questions, pk=question_id)
+    return _edit_question(
+        request, item, False, back=reverse('exams:bank', args=[bank.pk]),
+        another=reverse('exams:bank_question_new', args=[bank.pk]),
+        image=item.pk and reverse('exams:bank_question_picture', args=[bank.pk, item.pk]),
+        bank=bank, course=bank.course)
+
+
+@bank_view
+@require_POST
+def bank_question_delete(request, bank, question_id):
+    get_object_or_404(bank.questions, pk=question_id).delete()
+    return redirect('exams:bank', bank_id=bank.pk)
+
+
+@bank_view
+@require_GET
+def bank_question_picture(request, bank, question_id):
+    return picture(get_object_or_404(bank.questions.exclude(image=''), pk=question_id).image)
 
 
 # --- people ----------------------------------------------------------------

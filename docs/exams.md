@@ -7,14 +7,31 @@ Monitoring cannot prevent cheating. It leaves evidence for a person to review. I
 
 ## Quick start
 
-1. Create the exam, add questions (one by one, or paste many), and press **Try it as a student**.
+1. Fill one or more question banks (course page → **Question banks**), one question at a time or by pasting many.
+   Create the exam, choose its banks on the **Questions** page, and press **Try it as a student**.
 2. Set up **Student sign-in** once: the same GitLab application the coding recorder uses.
 3. Tick **Open to students** and share the link on the exam's page.
 4. Afterwards open an attempt to see flags, clips and answers. Correct points where needed, then tick
    **Students can see their score**.
 
 Question types: one answer, several answers (optional partial credit), true / false; each with an
-optional picture. Pools give every student a random few. Correcting an answer key rescores everyone.
+optional picture. Correcting an answer key rescores everyone.
+
+## Question banks
+
+A bank belongs to a course. A quiz or exam draws from any number of banks, with a number for each: 5 from "Joins"
+and 3 from "Keys" gives every student 8 questions, picked at random for each attempt. Fixed questions, which
+everybody gets, can be added as well. **Turn into a question bank** moves the fixed questions of an existing
+quiz into a bank.
+
+- Until the first student starts, changes to a bank reach every quiz and exam that uses it. At that moment the quiz
+  takes its own copy of the questions, so later changes to the bank never alter its results. Previews do not count.
+- To correct an answer key afterwards, edit the question on the Questions page of the quiz. That rescores this quiz only;
+  correct the bank too if you want to use the question again.
+- Give all questions in a bank the same points. Otherwise students get papers with different totals, and the
+  page warns about it.
+- A bank cannot be deleted while a quiz that nobody has started draws from it.
+- **Copy for the next term** copies the banks too.
 
 ## Monitoring
 

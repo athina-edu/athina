@@ -16,3 +16,4 @@ tr:target{background:#fff0cc}
 .answer-form .form-control,.decide .form-control{width:auto;flex:0 1 14rem;min-width:7rem}
 .option-row{display:flex;gap:.6rem;align-items:center;margin-bottom:.4rem}
 .option-row input[type=checkbox]{flex:none;width:1.15rem;height:1.15rem}
+.answer-form .draw{flex:0 0 5.5rem;min-width:0}

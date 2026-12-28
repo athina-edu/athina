@@ -242,6 +242,9 @@ Optional monitored quizzes and exams; user guide in `docs/exams.md`.
 - `switches.py` is the single list of monitoring features and event kinds. `services.py` has the
   rules (time, scoring, retention). `student_views.py` is everything under `/exams/take/`;
   `staff_views.py` is for instructors and TAs.
+- Question banks: `Bank` belongs to a course, `Pool` says how many questions an exam draws from one.
+  `services.take_from_banks` copies the bank questions into the exam until the first student starts;
+  attempts and grading only ever refer to the exam's own `Question` rows.
 - Browser code is in `static/athinaweb/exams/`; `face-logic.js` holds the thresholds.
 - Instructors alone decide which switches an exam uses; there is no site-wide gate. Face features need
   `python manage.py exams_fetch_models`.

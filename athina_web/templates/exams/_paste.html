@@ -1,0 +1,8 @@
+<h2>Paste several questions</h2>
+<p>Leave an empty line between questions. Mark right answers with <code>*</code> and wrong ones with <code>-</code>, for example:</p>
+<pre class="example">Which command sorts the rows?
+* ORDER BY
+- GROUP BY</pre>
+<form method="post">{% csrf_token %}
+<div class="field{% if import_form.pasted.errors %} has-error{% endif %}"><label for="id_pasted">Questions</label>{% for e in import_form.pasted.errors %}<p class="field-error">{{ e }}</p>{% endfor %}{{ import_form.pasted }}</div>
+<button class="btn btn-outline-secondary">Add these questions</button></form>

@@ -107,7 +107,8 @@ def course_header(context, course, here=''):
     tabs = [_tab('overview', 'Assignments', 'assignments:course_detail', course_id=course.pk),
             _tab('students', 'Students', 'assignments:student_list', course_id=course.pk)]
     if _user_can_manage_students(context['request'].user, course):
-        tabs += [_tab('settings', 'Settings', 'assignments:course_edit', course_id=course.pk)]
+        tabs += [_tab('banks', 'Question banks', 'exams:banks', course_id=course.pk),
+                 _tab('settings', 'Settings', 'assignments:course_edit', course_id=course.pk)]
     return {'name': course.name, 'tabs': tabs, 'here': here, 'label': 'Course',
             'state': 'Archived' if course.archived_at else ''}
 

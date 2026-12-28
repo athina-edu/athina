@@ -1,0 +1,10 @@
+{% comment %}Questions of an exam, or of a bank when bank= is set. started= hides Delete.{% endcomment %}
+<div class="table-responsive"><table class="table">
+<thead><tr><th scope="col">#</th><th scope="col">Question</th><th scope="col">Answers</th><th scope="col" class="num">Points</th>{% if pools and not bank %}<th scope="col">Given to</th>{% endif %}{% if not started %}<th scope="col">Actions</th>{% endif %}</tr></thead><tbody>
+{% for q in questions %}<tr>
+<td>{{ forloop.counter }}</td>
+<td><a href="{% if bank %}{% url 'exams:bank_question' bank_id=bank.pk question_id=q.pk %}{% else %}{% url 'exams:question' exam_id=exam.pk question_id=q.pk %}{% endif %}">{{ q.text|truncatechars:120 }}</a>{% if q.image %} <span class="status status-quiet">Picture</span>{% endif %}{% if q.voided %} <span class="status status-warn">Not scored</span>{% endif %}</td>
+<td class="small">{% for o in q.options %}<div>{% if o.correct %}<strong>✓ {{ o.text|truncatechars:60 }}</strong><span class="sr-only"> (correct)</span>{% else %}{{ o.text|truncatechars:60 }}{% endif %}</div>{% endfor %}</td>
+<td class="num">{{ q.points }}</td>{% if pools and not bank %}<td>{% if q.pool %}Drawn from {{ q.pool.name }}{% else %}Everyone{% endif %}</td>{% endif %}
+{% if not started %}<td><details class="sure"><summary>Delete…<span class="sr-only"> question {{ forloop.counter }}</span></summary><form method="post" action="{% if bank %}{% url 'exams:bank_question_delete' bank_id=bank.pk question_id=q.pk %}{% else %}{% url 'exams:question_delete' exam_id=exam.pk question_id=q.pk %}{% endif %}">{% csrf_token %}<p>This cannot be undone.</p><button class="btn btn-sm btn-danger">Delete question {{ forloop.counter }}</button></form></details></td>{% endif %}
+</tr>{% endfor %}</tbody></table></div>

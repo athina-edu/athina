@@ -82,26 +82,63 @@ class Exam(models.Model):
             wanted.update(override.switches)
         return resolve(wanted)
 
+    @property
+    def has_started(self):
+        """A student has begun, so what can be asked is fixed. Previews do not count."""
+        return self.attempts.filter(student__isnull=False, started_at__isnull=False).exists()
+
+    @property
+    def own_questions(self):
+        """Written for this exam, so without the copies taken from question banks."""
+        return self.questions.filter(pool__bank__isnull=True)
+
+
+class Bank(models.Model):
+    """Questions of a course that any of its quizzes and exams can draw from."""
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='question_banks')
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        ordering = ['name']
+        unique_together = ('course', 'name')
+
+    def __str__(self):
+        return self.name
+
 
 class Pool(models.Model):
-    """A group of questions from which each student gets a random few."""
+    """How many random questions each student gets from a bank. Exams made before
+    there were banks can have pools without one, filled with their own questions."""
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='pools')
-    name = models.CharField(max_length=100)
+    bank = models.ForeignKey(Bank, on_delete=models.SET_NULL, null=True, blank=True,
+                             related_name='pools')
+    name = models.CharField(max_length=100)  # the bank's name, kept if the bank is deleted
     draw = models.PositiveSmallIntegerField('Questions each student gets', default=1)
 
     class Meta:
         ordering = ['pk']
-        unique_together = ('exam', 'name')
+        unique_together = ('exam', 'bank')
 
     def __str__(self):
         return self.name
+
+    @property
+    def members(self):
+        """What is drawn from: the bank itself until the first student starts."""
+        return self.bank.questions if self.bank and not self.exam.has_started else self.questions
 
 
 class Question(models.Model):
     KINDS = [('single', 'Multiple choice, one answer'), ('multiple', 'Multiple choice, several answers'),
              ('truefalse', 'True / false')]
 
-    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name='questions')
+    # Either an exam or a bank. An exam's questions include its copies of bank questions.
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, null=True, blank=True,
+                             related_name='questions')
+    bank = models.ForeignKey(Bank, on_delete=models.CASCADE, null=True, blank=True,
+                             related_name='questions')
+    source = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='copies', editable=False)
     pool = models.ForeignKey(Pool, on_delete=models.SET_NULL, null=True, blank=True,
                              related_name='questions')
     position = models.PositiveIntegerField(default=0)
@@ -299,10 +336,17 @@ class AccessLog(models.Model):
         ordering = ['-at', '-pk']
 
 
-def _remove_file(sender, instance, **kwargs):
-    name = instance.image if sender is Question else instance.file
-    if name:
+def release_picture(name):
+    """Copies of a question share one file, which goes with the last of them."""
+    if name and not Question.objects.filter(image=name).exists():
         vault.remove(name)
+
+
+def _remove_file(sender, instance, **kwargs):
+    if sender is Question:
+        release_picture(instance.image)
+    elif instance.file:
+        vault.remove(instance.file)
 
 
 for _model in (Media, ReferencePhoto, Question):

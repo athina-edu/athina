@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% load exam_tags static ui %}
+{% block late_styles %}<link rel="stylesheet" href="{% exam_asset 'staff.css' %}">{% endblock %}
+{% block title %}Question banks - {{ course.name }}{% endblock %}
+{% block header %}{% course_header course 'banks' %}{% endblock %}
+{% block content %}
+<h2>Question banks</h2>
+<p>Quizzes and exams in this course can draw random questions from any number of banks. Each student gets their own selection.</p>
+{% if banks %}<div class="table-responsive"><table class="table">
+<thead><tr><th scope="col">Bank</th><th scope="col" class="num">Questions</th><th scope="col">Used in</th></tr></thead><tbody>
+{% for bank in banks %}<tr><th scope="row"><a href="{% url 'exams:bank' bank_id=bank.pk %}">{{ bank.name }}</a></th><td class="num">{{ bank.size }}</td>
+<td>{% for pool in bank.pools.all %}<a href="{% url 'exams:questions' exam_id=pool.exam_id %}">{{ pool.exam.name }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="text-muted">Not used yet</span>{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<div class="narrow mt-4"><form method="post"><h2>New question bank</h2>{% csrf_token %}
+{% include 'ui/form_errors.html' %}{% for field in form %}{% include 'ui/field.html' %}{% endfor %}
+<button class="btn btn-primary">Create and add questions</button></form></div>
+{% endblock %}

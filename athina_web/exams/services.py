@@ -14,7 +14,8 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 from . import faces, vault
-from .models import (GRACE, AccessLog, Attempt, Consent, Event, Exam, Hold, Media, ReferencePhoto)
+from .models import (GRACE, AccessLog, Attempt, Bank, Consent, Event, Exam, Hold, Media, Question,
+                     ReferencePhoto, release_picture)
 from .switches import SWITCHES, resolve, severity_of
 
 log = logging.getLogger('athina_web.exams')
@@ -111,6 +112,41 @@ def check_may_start(exam, student):
         raise Refused('You have no attempts left.')
 
 
+COPIED = ('kind', 'text', 'options', 'points', 'partial', 'image', 'image_alt')
+
+
+def has_questions(exam):
+    return (exam.questions.exists()
+            or Question.objects.filter(bank__pools__exam=exam).exists())
+
+
+def take_from_banks(exam):
+    """Bring the exam's copies of its bank questions up to date. Once a student has
+    started they stay as they are: later changes to a bank must not alter results.
+    Call with the exam row locked."""
+    if exam.has_started:
+        return
+    old = list(exam.questions.filter(pool__bank__isnull=False))
+    copies = {(q.pool_id, q.source_id): q for q in old if q.source_id}
+    pictures = {q.image for q in old}
+    last = exam.own_questions.last()
+    position, new, kept = last.position if last else 0, [], []
+    for pool in exam.pools.filter(bank__isnull=False).select_related('bank'):
+        for original in pool.bank.questions.all():
+            position += 1
+            copy = copies.get((pool.pk, original.pk))
+            (kept if copy else new).append(copy := copy or Question(
+                exam=exam, pool=pool, source=original))
+            copy.position = position
+            for name in COPIED:
+                setattr(copy, name, getattr(original, name))
+    exam.questions.filter(pool__bank__isnull=False).exclude(pk__in=[q.pk for q in kept]).delete()
+    Question.objects.bulk_update(kept, ('position',) + COPIED, batch_size=200)
+    Question.objects.bulk_create(new, batch_size=200)
+    for name in pictures:
+        release_picture(name)
+
+
 def build_layout(exam):
     """Pick and order questions. Order comes from the system's random source."""
     rng = random.SystemRandom()
@@ -139,7 +175,7 @@ def prepare(exam, student, preview_by, seb_ok):
         attempt = open_attempt(exam, student, preview_by)
         if attempt is None:
             check_may_start(exam, student)
-            if not exam.questions.exists():
+            if not has_questions(exam):
                 raise Refused('This %s has no questions yet.' % exam.kind)
             who = {'student': student} if student else {'student': None, 'preview_by': preview_by}
             last = exam.attempts.filter(**who).order_by('-number').first()
@@ -162,12 +198,20 @@ def prepare(exam, student, preview_by, seb_ok):
 
 def begin(attempt):
     """Start the clock, once. Raises when a required step was skipped."""
-    if attempt.started_at is None:
-        check_may_start(attempt.exam, attempt.student)
+    if attempt.started_at is not None:
+        return
+    with transaction.atomic():
+        # One at a time: the first student's start fixes the questions for everybody.
+        exam = Exam.objects.select_for_update().get(pk=attempt.exam_id)
+        attempt.refresh_from_db()
+        if attempt.started_at is not None:
+            return
+        check_may_start(exam, attempt.student)
         if attempt.switches.get('id_snapshots') and not attempt.media.filter(
                 kind='id_start').exists():
             raise Refused('A starting photo is needed first.')
-        attempt.layout = build_layout(attempt.exam)
+        take_from_banks(exam)
+        attempt.layout = build_layout(exam)
         attempt.started_at = attempt.last_seen = timezone.now()
         attempt.save(update_fields=['layout', 'started_at', 'last_seen'])
         record(attempt, 'started')
@@ -379,11 +423,33 @@ def _check_snapshot(attempt, media, data):
 
 # --- copying ---------------------------------------------------------------
 
-def copy_exam(exam, **changes):
-    """A draft with the same questions, without students or attempts."""
+def add_to_bank(bank, questions, move=False):
+    """Append questions to a bank, as copies unless they are to move there."""
+    last = bank.questions.last()
+    position = last.position if last else 0
+    for question in questions:
+        position += 1
+        item = question if move else Question(**{n: getattr(question, n) for n in COPIED})
+        item.exam = item.pool = item.source = None
+        item.bank, item.position, item.voided = bank, position, False
+        item.save()
+
+
+def copy_banks(course, new):
+    """Copy a course's question banks. Returns {old bank id: new bank}."""
+    copies = {}
+    for bank in course.question_banks.all():
+        copies[bank.pk] = Bank.objects.create(course=new, name=bank.name)
+        add_to_bank(copies[bank.pk], bank.questions.all())
+    return copies
+
+
+def copy_exam(exam, banks=None, **changes):
+    """A draft with the same questions, without students or attempts. ``banks``: what
+    copy_banks returned, when the copy goes to another course."""
     with transaction.atomic():
         pools = {p.pk: p for p in exam.pools.all()}
-        questions = list(exam.questions.all())
+        questions = list(exam.own_questions)  # the rest is taken from the banks again
         copy = Exam.objects.get(pk=exam.pk)
         copy.pk, copy.public_id = None, Exam._meta.get_field('public_id').default()
         copy.published = copy.results_released = False
@@ -393,10 +459,12 @@ def copy_exam(exam, **changes):
         copy.save()
         for pool in pools.values():
             pool.pk, pool.exam = None, copy
+            if banks is not None and pool.bank_id:
+                pool.bank = banks[pool.bank_id]
             pool.save()
         for question in questions:
             question.pool = pools.get(question.pool_id)
-            question.pk, question.exam = None, copy
+            question.pk, question.exam, question.source = None, copy, None
             if question.image:
                 question.image = vault.store(vault.load(question.image))
             question.save()
@@ -469,13 +537,16 @@ def policy_problems(exam):
     """Things the instructor should know before opening the exam."""
     on = exam.switches_for()
     problems = []
-    total = exam.questions.count()
-    if not total:
+    if not has_questions(exam):
         problems.append('There are no questions yet.')
-    for pool in exam.pools.all():
-        if pool.questions.count() < pool.draw:
-            problems.append('Pool “%s” has fewer questions than each student should get.'
-                            % pool.name)
+    for pool in exam.pools.select_related('bank'):
+        points = list(pool.members.values_list('points', flat=True))
+        if len(points) < pool.draw:
+            problems.append('“%s” has %d questions, fewer than the %d each student should get.'
+                            % (pool.name, len(points), pool.draw))
+        elif len(points) > pool.draw and len(set(points)) > 1:
+            problems.append('The questions in “%s” are not all worth the same, so students can get '
+                            'papers with different totals.' % pool.name)
     if (on['gaze'] or on['liveness']) and not faces.browser_available():
         problems.append('Eye movement and liveness need files that are not installed. '
                         'Run: python manage.py exams_fetch_models')

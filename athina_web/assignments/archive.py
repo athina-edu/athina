@@ -149,10 +149,11 @@ def _copy_assignment(old, new_course, term_end, undo):
 
 
 def _copy_exams(course, new):
-    from athina_web.exams.services import copy_exam
+    from athina_web.exams.services import copy_banks, copy_exam
+    banks = copy_banks(course, new)
     days = (new.ends_on - (course.ends_on or course.final_grades_on)).days
     for exam in course.exams.order_by('pk'):
-        copy_exam(exam, course=new, final_grades_on=new.ends_on,
+        copy_exam(exam, banks, course=new, final_grades_on=new.ends_on,
                   opens_at=_shift(exam.opens_at, days), closes_at=_shift(exam.closes_at, days))
 
 

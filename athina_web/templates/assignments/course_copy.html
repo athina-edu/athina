@@ -13,7 +13,8 @@
     <ul>
         {% for a in assignments %}<li>{{ a.name }}</li>{% endfor %}
         {% for e in exams %}<li>{{ e.name }}, as a draft</li>{% endfor %}
-        {% if not assignments and not exams %}<li>Nothing: this course has no assignments, quizzes or exams.</li>{% endif %}
+        {% for b in course.question_banks.all %}<li>{{ b.name }}, question bank</li>{% endfor %}
+        {% if not assignments and not exams and not course.question_banks.all %}<li>Nothing: this course has no assignments, quizzes, exams or question banks.</li>{% endif %}
     </ul>
     {% if assignments %}<p class="hint">Copies have no due date yet, and use the same repository with the tests. The old assignments get their term added to their name.</p>{% endif %}
     <div class="actions">

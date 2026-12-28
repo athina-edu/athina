@@ -2,7 +2,7 @@ import re
 
 from django import forms
 
-from .models import Exam, Override, Pool, Question
+from .models import Bank, Exam, Override, Question
 from .switches import SWITCHES
 
 LOCAL = '%Y-%m-%dT%H:%M'
@@ -99,10 +99,28 @@ class ExamForm(_Styled, forms.ModelForm):
         return super().save(commit)
 
 
-class PoolForm(_Styled, forms.ModelForm):
+class BankForm(_Styled, forms.ModelForm):
     class Meta:
-        model = Pool
-        fields = ('name', 'draw')
+        model = Bank
+        fields = ('name',)
+
+    def clean_name(self):
+        name, bank = self.cleaned_data['name'], self.instance
+        if bank.course.question_banks.filter(name=name).exclude(pk=bank.pk).exists():
+            raise forms.ValidationError('This course already has a bank with this name.')
+        return name
+
+
+class DrawForm(_Styled, forms.Form):
+    """Attach a bank to an exam, or change how many questions come from it."""
+    bank = forms.ModelChoiceField(Bank.objects.none(), label='Question bank',
+                                  empty_label='Choose a bank')
+    draw = forms.IntegerField(label='Questions each student gets', min_value=1, max_value=1000,
+                              initial=5)
+
+    def __init__(self, *args, banks, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['bank'].queryset = banks
 
 
 OPTION_ROWS = 10
@@ -117,11 +135,18 @@ class QuestionForm(_Styled, forms.ModelForm):
         fields = ('kind', 'text', 'points', 'partial', 'pool', 'voided', 'image_alt')
         widgets = {'text': forms.Textarea(attrs={'rows': 3})}
 
-    def __init__(self, *args, exam, used, **kwargs):
+    def __init__(self, *args, used, **kwargs):
         super().__init__(*args, **kwargs)
         self.used = used  # students have started: the paper's structure is fixed
-        self.fields['pool'].queryset = exam.pools.all()
-        self.fields['pool'].empty_label = 'None: every student gets this question'
+        exam = self.instance.exam
+        pools = exam.pools.filter(bank__isnull=True) if exam else None
+        if pools:  # only exams from before there were banks have these
+            self.fields['pool'].queryset = pools
+            self.fields['pool'].empty_label = 'None: every student gets this question'
+        else:
+            del self.fields['pool']
+        if exam is None:  # leaving out of the score is decided per exam
+            del self.fields['voided']
         by_id = {o['id']: o for o in self.instance.options}
         for i in range(1, OPTION_ROWS + 1):
             option = by_id.get(i, {})
@@ -133,7 +158,7 @@ class QuestionForm(_Styled, forms.ModelForm):
                 required=False, initial=option.get('correct', False),
                 widget=forms.CheckboxInput(attrs={'aria-label': 'Answer %d is correct' % i}))
         if used:
-            for name in ('kind', 'pool'):
+            for name in {'kind', 'pool'} & set(self.fields):
                 self.fields[name].disabled = True
 
     def option_rows(self):

@@ -5,35 +5,36 @@
 {% block content %}
 {% include 'exams/problems.html' %}
 {% if started %}<div class="alert alert-info">Students have started. You can still correct wording and the right answers, or leave a question out of the score. Scores update at once.</div>{% endif %}
-<div class="head-row"><h2>{{ questions|length|default:"No" }} question{{ questions|length|pluralize }}</h2>
-<div class="actions">
-<a class="btn btn-outline-secondary" href="{% url 'exams:take' public_id=exam.public_id %}?preview=1" target="_blank" rel="noopener">Try it as a student<span class="sr-only"> (new tab)</span></a>
-{% if not started %}<a class="btn btn-primary" href="{% url 'exams:question_new' exam_id=exam.pk %}">{% icon 'plus' %}Add a question</a>{% endif %}
-</div></div>
-{% if questions %}<div class="table-responsive"><table class="table">
-<thead><tr><th scope="col">#</th><th scope="col">Question</th><th scope="col">Answers</th><th scope="col" class="num">Points</th><th scope="col">Given to</th>{% if not started %}<th scope="col">Actions</th>{% endif %}</tr></thead><tbody>
-{% for q in questions %}<tr>
-<td>{{ forloop.counter }}</td>
-<td><a href="{% url 'exams:question' exam_id=exam.pk question_id=q.pk %}">{{ q.text|truncatechars:120 }}</a>{% if q.image %} <span class="status status-quiet">Picture</span>{% endif %}{% if q.voided %} <span class="status status-warn">Not scored</span>{% endif %}</td>
-<td class="small">{% for o in q.options %}<div>{% if o.correct %}<strong>✓ {{ o.text|truncatechars:60 }}</strong><span class="sr-only"> (correct)</span>{% else %}{{ o.text|truncatechars:60 }}{% endif %}</div>{% endfor %}</td>
-<td class="num">{{ q.points }}</td><td>{% if q.pool %}Pool: {{ q.pool.name }}{% else %}Everyone{% endif %}</td>
-{% if not started %}<td><details class="sure"><summary>Delete…<span class="sr-only"> question {{ forloop.counter }}</span></summary><form method="post" action="{% url 'exams:question_delete' exam_id=exam.pk question_id=q.pk %}">{% csrf_token %}<p>This cannot be undone.</p><button class="btn btn-sm btn-danger">Delete question {{ forloop.counter }}</button></form></details></td>{% endif %}
+<p>Each student gets {{ each }} question{{ each|pluralize }}{% if pools %}: {% if fixed %}{{ fixed }} fixed{% endif %}{% for pool in pools %}{% if fixed or not forloop.first %}, {% endif %}{{ pool.given }} drawn from {{ pool.name }}{% endfor %}{% endif %}.</p>
+<div class="actions mb-4"><a class="btn btn-outline-secondary" href="{% url 'exams:take' public_id=exam.public_id %}?preview=1" target="_blank" rel="noopener">Try it as a student<span class="sr-only"> (new tab)</span></a></div>
+
+<section class="panel mb-5"><h2>Drawn from question banks</h2>
+{% if pools %}<div class="table-responsive"><table class="table">
+<thead><tr><th scope="col">Bank</th><th scope="col">Each student gets</th>{% if not started %}<th scope="col">Actions</th>{% endif %}</tr></thead><tbody>
+{% for pool in pools %}<tr>
+<th scope="row">{% if pool.bank %}<a href="{% url 'exams:bank' bank_id=pool.bank_id %}">{{ pool.name }}</a>{% else %}{{ pool.name }}{% endif %}</th>
+<td>{% if pool.bank and not started %}<form method="post" class="answer-form bare" action="{% url 'exams:bank_draw' exam_id=exam.pk %}">{% csrf_token %}<input type="hidden" name="bank" value="{{ pool.bank_id }}">
+<input class="form-control form-control-sm draw" type="number" name="draw" min="1" max="1000" value="{{ pool.draw }}" required aria-label="Questions each student gets from {{ pool.name }}"> of {{ pool.size }} <button class="btn btn-sm btn-outline-secondary">Save<span class="sr-only"> the number for {{ pool.name }}</span></button></form>{% else %}{{ pool.draw }} of {{ pool.size }}{% endif %}</td>
+{% if not started %}<td><form method="post" class="bare" action="{% url 'exams:pool_delete' exam_id=exam.pk pool_id=pool.pk %}">{% csrf_token %}<button class="btn-text danger">Remove<span class="sr-only"> {{ pool.name }}</span></button></form></td>{% endif %}
 </tr>{% endfor %}</tbody></table></div>{% endif %}
 {% if not started %}
-<div class="compose mt-5"><section>
-<h2>Paste several questions</h2>
-<p>Leave an empty line between questions. Mark right answers with <code>*</code> and wrong ones with <code>-</code>, for example:</p>
-<pre class="example">Which command sorts the rows?
-* ORDER BY
-- GROUP BY</pre>
-<form method="post">{% csrf_token %}
-<div class="field{% if import_form.pasted.errors %} has-error{% endif %}"><label for="id_pasted">Questions</label>{% for e in import_form.pasted.errors %}<p class="field-error">{{ e }}</p>{% endfor %}{{ import_form.pasted }}</div>
-<button class="btn btn-outline-secondary">Add these questions</button></form>
-</section><section>
-<h2>Question pools</h2>
-<p>Each student gets a random few of the questions in a pool. Put a question into a pool by editing it.</p>
-{% if pools %}<ul class="list-unstyled">{% for pool in pools %}<li class="mb-2"><form method="post" action="{% url 'exams:pool_delete' exam_id=exam.pk pool_id=pool.pk %}">{% csrf_token %}<strong>{{ pool.name }}</strong>: {{ pool.draw }} of {{ pool.questions.count }} <button class="btn-text danger ml-3">Remove<span class="sr-only"> the pool {{ pool.name }}</span></button></form></li>{% endfor %}</ul>
-<p class="hint">Removing a pool keeps its questions. They then go to every student.</p>{% endif %}
-<form method="post">{% csrf_token %}{% for field in pool_form %}{% include 'ui/field.html' %}{% endfor %}<button class="btn btn-outline-secondary">Add pool</button></form>
-</section></div>{% endif %}
+{% if draw_form %}<form method="post" class="bare mt-4" action="{% url 'exams:bank_draw' exam_id=exam.pk %}">{% csrf_token %}{% for field in draw_form %}{% include 'ui/field.html' %}{% endfor %}<button class="btn btn-primary">Draw from this bank</button></form>
+{% elif pools %}<p class="hint mt-4">Every bank of this course is already used here.</p>
+{% else %}<p>This course has no question banks yet. <a href="{% url 'exams:banks' course_id=course.pk %}">Create one</a>{% if fixed %}, or turn the questions below into one{% endif %}.</p>{% endif %}
+<p class="hint mt-3">Changes to a bank reach this {{ exam.kind }} until the first student starts.</p>
+{% elif not pools %}<p>None.</p>{% endif %}
+</section>
+
+<div class="head-row"><h2>{% if started %}All questions{% else %}Fixed questions{% endif %}</h2>
+{% if not started %}<div class="actions"><a class="btn btn-outline-secondary" href="{% url 'exams:question_new' exam_id=exam.pk %}">{% icon 'plus' %}Add a question</a></div>{% endif %}</div>
+{% if questions %}{% include 'exams/_question_table.html' %}{% else %}<p>None. Questions added here go to every student.</p>{% endif %}
+<div class="compose mt-5">
+{% if not started %}<section>{% include 'exams/_paste.html' %}</section>{% endif %}
+{% if fixed %}<section><h2>{% if started %}Copy to a question bank{% else %}Turn into a question bank{% endif %}</h2>
+<p>{% if started %}Copies the fixed questions to a bank, for use in other quizzes and exams. Nothing changes here.{% else %}Moves the fixed questions into a bank. You can then choose how many of them each student gets, and use the bank elsewhere.{% endif %}</p>
+<form method="post" action="{% url 'exams:to_bank' exam_id=exam.pk %}">{% csrf_token %}
+<div class="field"><label for="id_bank_name">Name of the bank</label><p class="hint" id="bank-name-hint">If this course has a bank with this name, the questions are added to it.</p>
+<input class="form-control" id="id_bank_name" name="name" maxlength="100" value="{{ exam.name|slice:":100" }}" aria-describedby="bank-name-hint" required></div>
+<button class="btn btn-outline-secondary">{% if started %}Copy{% else %}Move{% endif %} {{ fixed }} question{{ fixed|pluralize }}</button></form></section>{% endif %}
+</div>
 {% endblock %}
